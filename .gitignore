@@ -59,3 +59,7 @@ __pycache__/
 /tmux.1.man
 /etc/
 /cmd-parse.c
+
+# Generated fork provenance and Python bytecode.
+/SOURCE-VERSION.json
+/BUILD-VERSION.json

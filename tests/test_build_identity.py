@@ -50,12 +50,12 @@ def script(repo, name, *arguments, counter=None):
 def repo(tmp_path):
     directory = tmp_path / "repo"
     (directory / "scripts").mkdir(parents=True)
-    for name in ("source-version.sh", "build-version.sh", "source-snapshot.sh"):
+    for name in ("source-version.sh", "build-version.sh", "source-snapshot.sh", "fork_version.py"):
         shutil.copyfile(ROOT / "scripts" / name, directory / "scripts" / name)
     (directory / "FORK-VERSION").write_text("1.4.0-fork0.0.0\n")
     (directory / "payload.c").write_text("original source\n")
     (directory / ".gitignore").write_text(
-        "/build/\n/BUILD-ID\n/BUILD-VERSION\n/SOURCE-VERSION\n/SOURCE-COMMIT\n"
+        "/build/\n/BUILD-ID\n/BUILD-VERSION\n/BUILD-VERSION.json\n/SOURCE-VERSION\n/SOURCE-VERSION.json\n/SOURCE-COMMIT\n"
     )
     assert git(directory, "init", "-b", "main").returncode == 0
     assert git(directory, "add", ".").returncode == 0
@@ -70,7 +70,7 @@ def repo(tmp_path):
 def test_patch_advances_on_commits_not_uncommitted_edits(repo):
     first = script(repo, "source-version.sh")
     assert first.returncode == 0, first.stderr
-    assert re.fullmatch(r"1\.4\.0-fork0\.0\.2\+g[0-9a-f]{12}\n", first.stdout)
+    assert re.fullmatch(r"1\.4\.0-fork0\.0\.1\+g[0-9a-f]{12}\n", first.stdout)
     (repo / "payload.c").write_text("changed source\n")
     dirty = script(repo, "source-version.sh")
     assert dirty.stdout == first.stdout.strip() + ".dirty\n"
@@ -78,7 +78,7 @@ def test_patch_advances_on_commits_not_uncommitted_edits(repo):
     assert git(repo, "commit", "-qm", "Next revision").returncode == 0
     second = script(repo, "source-version.sh")
     commit = git(repo, "rev-parse", "HEAD").stdout.strip()
-    assert second.stdout == f"1.4.0-fork0.0.3+g{commit[:12]}\n"
+    assert second.stdout == f"1.4.0-fork0.0.2+g{commit[:12]}\n"
 
 
 def test_build_numbers_start_at_zero_and_advance_without_dirtying_sources(repo):
@@ -87,8 +87,8 @@ def test_build_numbers_start_at_zero_and_advance_without_dirtying_sources(repo):
     first_id = (repo / "BUILD-ID").read_text()
     second = script(repo, "build-version.sh")
     assert first.returncode == second.returncode == 0
-    assert first.stdout == "1.4.0-fork0.0.2-0\n"
-    assert second.stdout == "1.4.0-fork0.0.2-1\n"
+    assert first.stdout == "1.4.0-fork0.0.1-0\n"
+    assert second.stdout == "1.4.0-fork0.0.1-1\n"
     assert first.stdout.rsplit("-", 1)[0] == second.stdout.rsplit("-", 1)[0]
     assert "+g" not in second.stdout
     assert first_id == "0\n"
@@ -164,7 +164,7 @@ def test_dirty_source_provenance_is_kept_out_of_the_public_version(repo):
     (repo / "payload.c").write_text("uncommitted source\n")
     result = script(repo, "build-version.sh")
     assert result.returncode == 0, result.stderr
-    assert result.stdout == "1.4.0-fork0.0.2-0\n"
+    assert result.stdout == "1.4.0-fork0.0.1-0\n"
     assert script(repo, "source-version.sh").stdout.endswith(".dirty\n")
 
 
@@ -182,7 +182,7 @@ def test_concurrent_snapshots_share_an_atomic_counter(repo, tmp_path):
         )
     assert all(result.returncode == 0 for result in results), results
     assert {result.stdout for result in results} == {
-        f"1.4.0-fork0.0.2-{index}\n" for index in range(8)
+        f"1.4.0-fork0.0.1-{index}\n" for index in range(8)
     }
     assert counter.read_text() == "8\n"
 
@@ -205,32 +205,21 @@ def test_first_fork_commit_counts_and_merged_upstream_history_does_not(repo):
         ).returncode
         == 0
     )
-    assert script(repo, "source-version.sh").stdout.startswith("1.4.0-fork0.0.3+g")
+    assert script(repo, "source-version.sh").stdout.startswith("1.4.0-fork0.0.2+g")
 
 
-def test_release_advances_on_commit_without_resetting_build_number(repo):
-    assert script(repo, "build-version.sh").stdout == "1.4.0-fork0.0.2-0\n"
+def test_revision_advances_on_commit_and_resets_build_number(repo):
+    assert script(repo, "build-version.sh").stdout == "1.4.0-fork0.0.1-0\n"
     (repo / "payload.c").write_text("next release source\n")
     assert git(repo, "add", ".").returncode == 0
     assert git(repo, "commit", "-qm", "Next release").returncode == 0
-    assert script(repo, "build-version.sh").stdout == "1.4.0-fork0.0.3-1\n"
+    assert script(repo, "build-version.sh").stdout == "1.4.0-fork0.0.2-0\n"
 
 
-@pytest.mark.parametrize(
-    "base,expected",
-    [
-        ("0.0.7", "0.0.9"),
-        ("0.0.8", "0.1.0"),
-        ("0.1.6", "0.1.8"),
-        ("0.1.7", "0.1.9"),
-        ("0.1.8", "0.2.0"),
-        ("0.2.0", "0.2.2"),
-        ("0.9.7", "0.9.9"),
-        ("0.9.8", "1.0.0"),
-        ("9.9.8", "10.0.0"),
-    ],
-)
-def test_commit_count_carries_and_git_free_exports_preserve_it(
+@pytest.mark.parametrize("base,expected", [
+    ("0.0.0", "0.0.1"), ("1.0.0", "1.0.1"), ("12.0.0", "12.0.1"), ("4.7.0", "4.7.1"),
+])
+def test_explicit_counters_and_git_free_exports_preserve_the_count(
     repo, tmp_path, base, expected
 ):
     (repo / "FORK-VERSION").write_text(f"1.4.0-fork{base}\n")
@@ -251,7 +240,7 @@ def test_invalid_or_exhausted_counter_fails_without_reusing_a_number(repo, value
     counter.write_text(value + "\n")
     result = script(repo, "build-version.sh")
     assert result.returncode != 0
-    assert "Invalid or exhausted build counter" in result.stderr
+    assert "invalid or exhausted build counter" in result.stderr.lower()
     assert counter.read_text() == value + "\n"
     assert not (repo / "BUILD-VERSION").exists()
 

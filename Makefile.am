@@ -273,3 +273,5 @@ install-exec-hook:
 # And uninstall it.
 uninstall-hook:
 	rm -f $(DESTDIR)$(mandir)/man1/tmux.1
+
+EXTRA_DIST += scripts/fork_version.py FORK-HISTORY.json FORK-VERSIONING.md tests/test-history-versioning.py

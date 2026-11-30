@@ -1,0 +1,173 @@
+{
+  "schema_version": 2,
+  "basis": "Manually classified completed full-stack reconstructions from retained local reflogs and commit objects, not a count of non-fast-forward pushes. Initial historical seeds are incomplete lifetime evidence.",
+  "unknown_updates": [],
+  "confirmed_updates": [
+    {
+      "old": "bd6c0b06be2d4606639f395c74380bb566af8d0d",
+      "new": "13563e66ef8db040c71e6d9db8d6b66e819370c3",
+      "timestamp": 1792774282,
+      "ref": "refs/remotes/origin/main",
+      "remote": "https://github.com/Terrydaktal/tmux.git"
+    },
+    {
+      "old": "13563e66ef8db040c71e6d9db8d6b66e819370c3",
+      "new": "d67abc2090800430ade1d08cde80782c882b9ec7",
+      "timestamp": 1792853804,
+      "ref": "refs/remotes/origin/main",
+      "remote": "https://github.com/Terrydaktal/tmux.git"
+    },
+    {
+      "old": "d67abc2090800430ade1d08cde80782c882b9ec7",
+      "new": "f0f78c89604db224c14fe3b23753e52a3e944790",
+      "timestamp": 1792856188,
+      "ref": "refs/remotes/origin/main",
+      "remote": "https://github.com/Terrydaktal/tmux.git"
+    },
+    {
+      "old": "f0f78c89604db224c14fe3b23753e52a3e944790",
+      "new": "84e12c5edda2b410732ab5df6a5e030106be26ee",
+      "timestamp": 1792858627,
+      "ref": "refs/remotes/origin/main",
+      "remote": "https://github.com/Terrydaktal/tmux.git"
+    },
+    {
+      "old": "84e12c5edda2b410732ab5df6a5e030106be26ee",
+      "new": "eed05cf9ed77b94b00745304202503e1fcf40848",
+      "timestamp": 1793312828,
+      "ref": "refs/remotes/origin/main",
+      "remote": "https://github.com/Terrydaktal/tmux.git"
+    }
+  ],
+  "fork_remotes": {
+    "origin": "https://github.com/Terrydaktal/tmux.git"
+  },
+  "initial_history_rewrites": 8,
+  "initial_rebases": 0,
+  "events": [],
+  "format": "UPSTREAM-forkREBASES.HISTORY_REWRITES.COMMITS-BUILD",
+  "historical_rebase_count_is_complete": false,
+  "rebase_count_basis": "No qualifying upstream-base move/port found in the retained local HEAD/branch logs and inspected provenance. Initial clone/import, fetches, same-base reconstructions and branch renames are excluded. Zero is an observed-evidence seed, not a complete lifetime claim.",
+  "rebase_evidence": [],
+  "history_rewrite_count_is_complete": false,
+  "history_rewrite_evidence": [
+    {
+      "old": "bd6c0b06be2d4606639f395c74380bb566af8d0d",
+      "new": "13563e66ef8db040c71e6d9db8d6b66e819370c3",
+      "timestamp": 1792774282,
+      "old_fork_count": 15,
+      "new_fork_count": 14,
+      "first_fork_changed": true,
+      "common_ancestor": "e476c1230b958df0cb12977517d24b3dc931375b",
+      "evidence": "retained HEAD/main reflogs and surviving old/new commit objects",
+      "message": "Rebuilt the original wrapper-oriented history into the native fork; corroborated by the first non-fast-forward push and October 23 rebuilt commits.",
+      "counted_in": "initial_history_rewrites"
+    },
+    {
+      "old": "13563e66ef8db040c71e6d9db8d6b66e819370c3",
+      "new": "d67abc2090800430ade1d08cde80782c882b9ec7",
+      "timestamp": 1792853675,
+      "utc": "2026-10-24T14:54:35+00:00",
+      "message": "Begin native fork directly at upstream 3.7c; omit ancestry-only repair merge",
+      "old_fork_count": 14,
+      "new_fork_count": 13,
+      "first_fork_changed": true,
+      "common_ancestor": "e476c1230b958df0cb12977517d24b3dc931375b",
+      "evidence": "retained HEAD/main reflogs and surviving old/new commit objects",
+      "counted_in": "initial_history_rewrites"
+    },
+    {
+      "old": "d67abc2090800430ade1d08cde80782c882b9ec7",
+      "new": "f0f78c89604db224c14fe3b23753e52a3e944790",
+      "timestamp": 1792856069,
+      "utc": "2026-10-24T15:34:29+00:00",
+      "message": "Clean native history ownership; retain native tests, documentation, integration and tooling",
+      "old_fork_count": 13,
+      "new_fork_count": 13,
+      "first_fork_changed": true,
+      "common_ancestor": "e476c1230b958df0cb12977517d24b3dc931375b",
+      "evidence": "retained HEAD/main reflogs and surviving old/new commit objects",
+      "counted_in": "initial_history_rewrites"
+    },
+    {
+      "old": "f0f78c89604db224c14fe3b23753e52a3e944790",
+      "new": "84e12c5edda2b410732ab5df6a5e030106be26ee",
+      "timestamp": 1792858303,
+      "utc": "2026-10-24T16:11:43+00:00",
+      "message": "Apply native edits to upstream source; preserve files through explicit relocation",
+      "old_fork_count": 13,
+      "new_fork_count": 13,
+      "first_fork_changed": true,
+      "common_ancestor": "e476c1230b958df0cb12977517d24b3dc931375b",
+      "evidence": "retained HEAD/main reflogs and surviving old/new commit objects",
+      "counted_in": "initial_history_rewrites"
+    },
+    {
+      "old": "84e12c5edda2b410732ab5df6a5e030106be26ee",
+      "new": "3635b9b733857aedcccfeed69526f8a65dee64fb",
+      "timestamp": 1793153280,
+      "utc": "2026-10-28T02:08:00+00:00",
+      "message": "Keep native tmux installation from the first fork revision; remove obsolete launcher churn",
+      "old_fork_count": 13,
+      "new_fork_count": 13,
+      "first_fork_changed": true,
+      "common_ancestor": "e476c1230b958df0cb12977517d24b3dc931375b",
+      "evidence": "retained HEAD/main reflogs and surviving old/new commit objects",
+      "counted_in": "initial_history_rewrites"
+    },
+    {
+      "old": "3635b9b733857aedcccfeed69526f8a65dee64fb",
+      "new": "86af89bb5525326c7e42d8db60aeed0b1faf00eb",
+      "timestamp": 1793157590,
+      "utc": "2026-10-28T03:19:50+00:00",
+      "message": "Publish seven complete native-fork improvements with their tests and documentation",
+      "old_fork_count": 13,
+      "new_fork_count": 7,
+      "first_fork_changed": true,
+      "common_ancestor": "e476c1230b958df0cb12977517d24b3dc931375b",
+      "evidence": "retained HEAD/main reflogs and surviving old/new commit objects",
+      "counted_in": "initial_history_rewrites"
+    },
+    {
+      "old": "86af89bb5525326c7e42d8db60aeed0b1faf00eb",
+      "new": "9a7b30168e8f962a61063be43ce425ea83c282a9",
+      "timestamp": 1793288283,
+      "utc": "2026-10-29T15:38:03+00:00",
+      "message": "Keep upstream root layout and publish six complete native improvements",
+      "old_fork_count": 7,
+      "new_fork_count": 6,
+      "first_fork_changed": true,
+      "common_ancestor": "e476c1230b958df0cb12977517d24b3dc931375b",
+      "evidence": "retained HEAD/main reflogs and surviving old/new commit objects",
+      "counted_in": "initial_history_rewrites"
+    },
+    {
+      "old": "9a7b30168e8f962a61063be43ce425ea83c282a9",
+      "new": "eed05cf9ed77b94b00745304202503e1fcf40848",
+      "timestamp": 1793312241,
+      "utc": "2026-10-29T22:17:21+00:00",
+      "message": "Put automatic source/build versioning first without source changes",
+      "old_fork_count": 6,
+      "new_fork_count": 6,
+      "first_fork_changed": true,
+      "common_ancestor": "e476c1230b958df0cb12977517d24b3dc931375b",
+      "evidence": "retained HEAD/main reflogs and surviving old/new commit objects",
+      "counted_in": "initial_history_rewrites"
+    }
+  ],
+  "excluded_rewrite_observations": [],
+  "seed_audit": {
+    "reviewed_at": "2026-11-09T15:23:35.334310+00:00",
+    "previous_version_input": "3.7c-fork0.5.0",
+    "corrected_version_input": "3.7c-fork0.8.0",
+    "policies": {
+      "upstream_rebases": "Manually record a completed move or port to a different upstream base. Initial imports/clones and same-base history repairs do not count.",
+      "full_history_rewrites": "Manually record a deliberate completed reconstruction of the whole fork stack, including local reconstructions not yet pushed. A single-commit amendment or a suffix-only rewrite does not count. Replaying descendants is not by itself evidence of another reconstruction.",
+      "automatic_fields": "Derive COMMITS from the current first-parent stack after FORK-BASE; reserve BUILD per full source commit, starting at zero, under a shared lock.",
+      "automation": "No rebase/push hooks or reflog heuristics increment either manual counter. Repeated pushes and failed pushes do not count as additional reconstructions."
+    },
+    "oldest_retained_reflog": "2026-09-30T11:52:00+00:00",
+    "retained_reflog_records": 94,
+    "limits": "Expired logs, deleted repositories and unavailable past source cannot be recovered by this audit. Local reconstruction events and remote publication observations are not double counted."
+  }
+}

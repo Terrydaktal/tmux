@@ -17,7 +17,7 @@ def run(*args, **kwargs):
 def project(tmp_path):
     repo = tmp_path / "repo"
     (repo / "scripts").mkdir(parents=True)
-    for name in ("source-snapshot.sh", "source-version.sh", "build-version.sh"):
+    for name in ("source-snapshot.sh", "source-version.sh", "build-version.sh", "fork_version.py"):
         shutil.copyfile(ROOT / "scripts" / name, repo / "scripts" / name)
     (repo / "FORK-VERSION").write_text((ROOT / "FORK-VERSION").read_text())
     (repo / ".gitignore").write_text("/build/\n")
