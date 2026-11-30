@@ -3028,9 +3028,15 @@ static int
 tty_try_colour(struct tty *tty, int colour, const char *type)
 {
 	u_char	r, g, b;
+	char	s[32];
 
 	if (colour & COLOUR_FLAG_256) {
-		if (*type == '3' && tty_term_has(tty->term, TTYC_SETAF))
+		/* Indexed colours must not become bold-bright legacy ANSI colours. */
+		if ((colour & 0xff) < 16 &&
+		    (tty->term->flags & TERM_256COLOURS)) {
+			xsnprintf(s, sizeof s, "\033[%s;5;%um", type, colour & 0xff);
+			tty_puts(tty, s);
+		} else if (*type == '3' && tty_term_has(tty->term, TTYC_SETAF))
 			tty_putcode_i(tty, TTYC_SETAF, colour & 0xff);
 		else if (tty_term_has(tty->term, TTYC_SETAB))
 			tty_putcode_i(tty, TTYC_SETAB, colour & 0xff);

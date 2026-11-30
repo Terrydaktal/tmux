@@ -117,6 +117,16 @@ This requires both the rebuilt terminal and a server running the rebuilt tmux.
 A newer client cannot upgrade an existing server. Builds and installation leave
 running sessions untouched. Ordinary tmux/Termux selection bindings are unchanged.
 
+## Colour Output
+
+Indexed palette colours retain their indexed SGR representation when sent to a
+256-colour client, including indices 0-15. Rewriting them as legacy ANSI colours
+can change their appearance in VTE when bold-is-bright is enabled: for example,
+bold indexed cyan must not silently become bright legacy cyan. Legacy ANSI
+colours and low-colour fallback behavior retain their original semantics.
+This rendering correction takes effect in a rebuilt server; installing a newer
+binary does not modify or restart an existing server.
+
 ## Verification
 
 Use uv with the locked development dependencies. Tests also need Java, Xvfb,
