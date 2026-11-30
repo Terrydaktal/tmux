@@ -636,6 +636,8 @@ screen_select_cell(struct screen *s, struct grid_cell *dst,
 		dst->bg = src->bg;
 	utf8_copy(&dst->data, &src->data);
 	dst->flags = src->flags;
+	/* Highlighting changes presentation, not the cell's hyperlink identity. */
+	dst->link = src->link;
 
 	if (dst->attr & GRID_ATTR_NOATTR)
 		dst->attr |= (src->attr & GRID_ATTR_CHARSET);

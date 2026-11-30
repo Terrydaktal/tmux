@@ -95,6 +95,28 @@ Mosh transport, phone builds, connection inventory and cleanup belong to their
 separate projects. The optional `tmux-mosh` application is an integration/test
 dependency, not a launcher implemented by this repository.
 
+### Terminal-Native Selection
+
+The XFCE fork can keep its exact word/link matching while retaining completed
+selections in tmux history. Its first wheel scroll uses the `select-range`
+copy-mode command with zero-based viewport cells and an exclusive end column.
+`-r` retains a rectangle. By default the command does not copy, move the viewport
+or start dragging; `selection_native` acknowledges successful handoff. Invalid ranges do
+not replace an existing selection. Native ranges stay selected offscreen and at
+the live bottom until cleared, replaced or copy mode is left by typing.
+
+Dragging a native selection onto the first or last row hands the held gesture
+to tmux with `select-range -d` (`-b` moves its beginning; `-R` reverses a
+rectangle's horizontal corners). The exact fixed anchor is retained while the
+existing mouse timer scrolls through history, even with a stationary pointer.
+Moving inward stops scrolling; release finishes the highlight without invoking
+auto-copy release bindings or leaving the viewport. Disconnecting the viewer
+stops its scroll timer. Other tmux mouse gestures keep their normal bindings.
+
+This requires both the rebuilt terminal and a server running the rebuilt tmux.
+A newer client cannot upgrade an existing server. Builds and installation leave
+running sessions untouched. Ordinary tmux/Termux selection bindings are unchanged.
+
 ## Verification
 
 Use uv with the locked development dependencies. Tests also need Java, Xvfb,

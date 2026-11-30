@@ -224,6 +224,42 @@ def test_wheel_down_returns_to_live_view_and_focus_does_not(backend):
         app.close()
 
 
+@pytest.mark.parametrize("clear_selection", [False, True])
+def test_wheel_can_resume_live_output_after_native_selection(backend, clear_selection):
+    wheel_down = b"\x1b[<65;2;8M"
+    app = backend.attach("vte")
+    try:
+        history(backend, app)
+        backend.run("set-buffer", ORIGINAL_CLIPBOARD.decode())
+        backend.run("copy-mode")
+        backend.run("send-keys", "-X", "select-range", "1", "8", "8", "8")
+        assert backend.field("selection_native") == b"1"
+        scroll(backend, app)
+        assert backend.field("selection_present") == b"1"
+
+        if clear_selection:
+            backend.run("send-keys", "-X", "clear-selection")
+        while int(backend.field("scroll_position")) > 0:
+            before = int(backend.field("scroll_position"))
+            app.send(wheel_down)
+            app.until(
+                lambda state: backend.field("pane_in_mode") == b"0"
+                or int(backend.field("scroll_position")) < before
+            )
+            if backend.field("pane_in_mode") == b"0":
+                break
+
+        if not clear_selection:
+            assert backend.field("pane_in_mode") == b"1"
+            assert backend.field("selection_present") == b"1"
+            app.send(wheel_down)
+
+        app.until(lambda state: backend.field("pane_in_mode") == b"0")
+        assert backend.run("show-buffer").stdout == ORIGINAL_CLIPBOARD
+    finally:
+        app.close()
+
+
 def test_shift_page_browses_but_ordinary_arrows_are_input(backend):
     app = backend.attach()
     try:

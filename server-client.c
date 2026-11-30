@@ -992,6 +992,12 @@ have_event:
 		c->tty.mouse_drag_flag = 0;
 		c->tty.mouse_slider_mpos = -1;
 		c->tty.mouse_last_pane = -1;
+		/* Delegated terminal selections do not invoke MouseDragEnd
+		 * bindings, which may otherwise copy and leave history. */
+		if (c->tty.mouse_drag_native) {
+			c->tty.mouse_drag_native = 0;
+			return (KEYC_UNKNOWN);
+		}
 	}
 
 	/* Convert to a key binding. */
@@ -2805,6 +2811,7 @@ server_client_remove_pane(struct window_pane *wp)
 		}
 		if (c->tty.mouse_last_pane == (int)wp->id) {
 			c->tty.mouse_last_pane = -1;
+			c->tty.mouse_drag_native = 0;
 			c->tty.mouse_drag_update = NULL;
 			c->tty.mouse_scrolling_flag = 0;
 		}

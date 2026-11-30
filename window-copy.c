@@ -282,6 +282,8 @@ struct window_copy_mode_data {
 	} lineflag;			/* line selection mode */
 	int		 rectflag;	/* in rectangle copy mode? */
 	int		 scroll_exit;	/* exit on scroll to end? */
+	int		 native_selection; /* terminal-supplied half-open range */
+	int		 native_selection_newline;
 	int		 hide_position;	/* hide position marker */
 	int		 line_numbers;
 
@@ -349,6 +351,7 @@ window_copy_scroll_timer(__unused int fd, __unused short events, void *arg)
 	struct window_mode_entry	*wme = arg;
 	struct window_pane		*wp = wme->wp;
 	struct window_copy_mode_data	*data = wme->data;
+	struct client			*c;
 	struct timeval			 tv = {
 		.tv_usec = WINDOW_COPY_DRAG_REPEAT_TIME
 	};
@@ -357,6 +360,20 @@ window_copy_scroll_timer(__unused int fd, __unused short events, void *arg)
 
 	if (TAILQ_FIRST(&wp->modes) != wme)
 		return;
+	if (data->native_selection) {
+		TAILQ_FOREACH(c, &clients, entry) {
+			if (c->session != NULL && c->tty.mouse_drag_native &&
+			    c->tty.mouse_last_pane == (int)wp->id)
+				break;
+		}
+		if (c == NULL) {
+			data->cursordrag = CURSORDRAG_NONE;
+			return;
+		}
+		if ((data->cy == 0 && data->oy == screen_hsize(data->backing)) ||
+		    (data->cy == screen_size_y(&data->screen) - 1 && data->oy == 0))
+			return;
+	}
 
 	data->resize_anchor_valid = 0;
 	if (data->cy == 0) {
@@ -366,6 +383,8 @@ window_copy_scroll_timer(__unused int fd, __unused short events, void *arg)
 		evtimer_add(&data->dragtimer, &tv);
 		window_copy_cursor_down(wme, 1);
 	}
+	if (data->native_selection)
+		wp->flags |= PANE_REDRAW;
 }
 
 static struct screen *
@@ -994,6 +1013,7 @@ window_copy_formats(struct window_mode_entry *wme, struct format_tree *ft)
 	format_add(ft, "copy_position", "%u", position);
 	format_add(ft, "copy_position_limit", "%u", limit);
 	format_add(ft, "rectangle_toggle", "%d", data->rectflag);
+	format_add(ft, "selection_native", "%d", data->native_selection);
 
 	format_add(ft, "copy_cursor_x", "%d", data->cx);
 	format_add(ft, "copy_cursor_y", "%d", data->cy);
@@ -1008,7 +1028,8 @@ window_copy_formats(struct window_mode_entry *wme, struct format_tree *ft)
 			format_add(ft, "selection_active", "1");
 		else
 			format_add(ft, "selection_active", "0");
-		if (data->endselx != data->selx || data->endsely != data->sely)
+		if (data->native_selection || data->endselx != data->selx ||
+		    data->endsely != data->sely)
 			format_add(ft, "selection_present", "1");
 		else
 			format_add(ft, "selection_present", "0");
@@ -1210,6 +1231,79 @@ window_copy_cmd_begin_selection(struct window_copy_cmd_state *cs)
 	data->lineflag = LINE_SEL_NONE;
 	data->selflag = SEL_CHAR;
 	window_copy_start_selection(wme);
+	return (WINDOW_COPY_CMD_REDRAW);
+}
+
+static enum window_copy_cmd_action
+window_copy_cmd_select_range(struct window_copy_cmd_state *cs)
+{
+	struct window_mode_entry	*wme = cs->wme;
+	struct window_copy_mode_data *data = wme->data;
+	struct client		*c = cs->c;
+	struct timeval		 tv = { .tv_usec = WINDOW_COPY_DRAG_REPEAT_TIME };
+	u_int			 v[4], i, top, width, height;
+	long long		 value;
+	const char		*error;
+	int			 rectangle = args_has(cs->wargs, 'r');
+	int			 drag = args_has(cs->wargs, 'd');
+	int			 beginning = args_has(cs->wargs, 'b');
+	int			 reverse = args_has(cs->wargs, 'R');
+
+	if ((reverse && (!rectangle || !drag)) || (beginning && !drag) ||
+	    (drag && (c == NULL || c->session == NULL ||
+	    c->session->curw->window != wme->wp->window ||
+	    c->tty.mouse_drag_flag != 0)))
+		return (WINDOW_COPY_CMD_NOTHING);
+
+	width = screen_size_x(data->backing);
+	height = screen_size_y(&data->screen);
+	for (i = 0; i < 4; i++) {
+		value = strtonum(args_string(cs->wargs, i), 0,
+		    i % 2 == 0 ? width : height, &error);
+		if (error != NULL)
+			return (WINDOW_COPY_CMD_NOTHING);
+		v[i] = value;
+	}
+	if (v[1] >= height || (v[3] == height && (rectangle || v[2] != 0)) ||
+	    v[1] > v[3] || (rectangle && v[0] >= v[2]) ||
+	    (!rectangle && v[1] == v[3] && v[0] >= v[2]))
+		return (WINDOW_COPY_CMD_NOTHING);
+
+	/* Store history coordinates, not screen cells. End is exclusive. A drag
+	 * takes over the terminal's held button without restarting its selection. */
+	top = screen_hsize(data->backing) - data->oy;
+	data->native_selection_newline = v[3] == height;
+	if (data->native_selection_newline) {
+		v[2] = width;
+		v[3]--;
+	}
+	data->selx = v[0];
+	data->sely = top + v[1];
+	data->endselx = rectangle ? v[2] - 1 : v[2];
+	data->endsely = top + v[3];
+	if (reverse) {
+		data->selx = v[2] - 1;
+		data->endselx = v[0];
+	}
+	data->rectflag = rectangle;
+	data->lineflag = LINE_SEL_NONE;
+	data->selflag = SEL_CHAR;
+	data->cursordrag = CURSORDRAG_NONE;
+	data->native_selection = 1;
+	data->scroll_exit = 0;
+	if (drag) {
+		data->cursordrag = beginning ? CURSORDRAG_SEL : CURSORDRAG_ENDSEL;
+		data->cx = beginning ? data->selx : data->endselx;
+		data->cy = beginning ? v[1] : v[3];
+		c->tty.mouse_drag_flag = 1;
+		c->tty.mouse_drag_native = 1;
+		c->tty.mouse_last_pane = wme->wp->id;
+		c->tty.mouse_drag_update = window_copy_drag_update;
+		c->tty.mouse_drag_release = window_copy_drag_release;
+		if (data->cy == 0 || data->cy == height - 1)
+			evtimer_add(&data->dragtimer, &tv);
+	}
+	window_copy_set_selection(wme, 0, 0);
 	return (WINDOW_COPY_CMD_REDRAW);
 }
 
@@ -3461,6 +3555,12 @@ static const struct {
 	  .clear = WINDOW_COPY_CMD_CLEAR_EMACS_ONLY,
 	  .f = window_copy_cmd_start_of_line
 	},
+	{ .command = "select-range",
+	  .args = { "bdrR", 4, 4, NULL },
+	  .flags = 0,
+	  .clear = WINDOW_COPY_CMD_CLEAR_ALWAYS,
+	  .f = window_copy_cmd_select_range
+	},
 	{ .command = "stop-selection",
 	  .args = { "", 0, 0, NULL },
 	  .flags = 0,
@@ -4953,6 +5053,7 @@ window_copy_write_line(struct window_mode_entry *wme,
 	u_int				 hsize = screen_hsize(data->backing);
 	u_int				 width;
 	u_int				 absolute, line_number, content_sx;
+	struct grid_line		*source_line, *display_line;
 	const char			*value;
 	char				*expanded;
 	struct format_tree		*ft;
@@ -5005,6 +5106,13 @@ window_copy_write_line(struct window_mode_entry *wme,
 
 	window_copy_write_one(wme, ctx, width, py, hsize - data->oy + py,
 	    content_sx, &mgc, &cgc, &mkgc);
+	/* Copy-mode paints rows explicitly. Preserve their soft-wrap identity so
+	 * a full terminal repaint does not insert newlines into native selections. */
+	source_line = grid_get_line(data->backing->grid, hsize - data->oy + py);
+	display_line = grid_get_line(s->grid, screen_hsize(s) + py);
+	display_line->flags &= ~GRID_LINE_WRAPPED;
+	if (width == 0)
+		display_line->flags |= source_line->flags & GRID_LINE_WRAPPED;
 
 	if (py == 0 && s->rupper < s->rlower && !data->hide_position) {
 		value = options_get_string(oo, "copy-mode-position-format");
@@ -5270,6 +5378,8 @@ window_copy_start_selection(struct window_mode_entry *wme)
 {
 	struct window_copy_mode_data	*data = wme->data;
 
+	data->native_selection = 0;
+
 	data->selx = data->cx;
 	data->sely = screen_hsize(data->backing) + data->cy - data->oy;
 
@@ -5371,7 +5481,7 @@ window_copy_set_selection(struct window_mode_entry *wme, int may_redraw,
 		endsx = window_copy_cursor_offset(wme, endsx, screen_size_x(s));
 	}
 	screen_set_selection(s, sx, sy, endsx, endsy, data->rectflag,
-	    clipx, data->modekeys, &gc);
+	    clipx, data->native_selection ? MODEKEY_EMACS : data->modekeys, &gc);
 
 	if (data->rectflag && may_redraw) {
 		/*
@@ -5459,7 +5569,8 @@ window_copy_get_selection(struct window_mode_entry *wme, size_t *len)
 	 * bottom-right-most, regardless of copy direction. If it is vi, also
 	 * keep bottom-right-most character.
 	 */
-	keys = options_get_number(wp->window->options, "mode-keys");
+	keys = data->native_selection ? MODEKEY_EMACS :
+	    options_get_number(wp->window->options, "mode-keys");
 	if (data->rectflag) {
 		/*
 		 * Copy the highlighted columns from the stored corners. The
@@ -5496,7 +5607,9 @@ window_copy_get_selection(struct window_mode_entry *wme, size_t *len)
 		return (NULL);
 	}
 	 /* Remove final \n (unless at end in vi mode). */
-	if (keys == MODEKEY_EMACS || lastex <= ey_last) {
+	if (!(data->native_selection &&
+	    (data->rectflag || data->native_selection_newline)) &&
+	    (keys == MODEKEY_EMACS || lastex <= ey_last)) {
 		if (~grid_get_line(data->backing->grid, ey)->flags &
 		    GRID_LINE_WRAPPED || lastex != ey_last)
 			off -= 1;
@@ -5696,6 +5809,7 @@ window_copy_clear_selection(struct window_mode_entry *wme)
 	u_int				px, py;
 
 	screen_clear_selection(&data->screen);
+	data->native_selection = 0;
 
 	data->cursordrag = CURSORDRAG_NONE;
 	data->lineflag = LINE_SEL_NONE;
@@ -6538,7 +6652,9 @@ window_copy_drag_update(struct client *c, struct mouse_event *m)
 	if (c == NULL)
 		return;
 
-	wp = cmd_mouse_pane(m, NULL, NULL);
+	wp = c->tty.mouse_drag_native ?
+	    window_pane_find_by_id(c->tty.mouse_last_pane) :
+	    cmd_mouse_pane(m, NULL, NULL);
 	if (wp == NULL)
 		return;
 	wme = TAILQ_FIRST(&wp->modes);
@@ -6580,7 +6696,9 @@ window_copy_drag_release(struct client *c, struct mouse_event *m)
 	if (c == NULL)
 		return;
 
-	wp = cmd_mouse_pane(m, NULL, NULL);
+	wp = c->tty.mouse_drag_native ?
+	    window_pane_find_by_id(c->tty.mouse_last_pane) :
+	    cmd_mouse_pane(m, NULL, NULL);
 	if (wp == NULL)
 		return;
 	wme = TAILQ_FIRST(&wp->modes);
@@ -6593,6 +6711,10 @@ window_copy_drag_release(struct client *c, struct mouse_event *m)
 	if (window_copy_line_numbers_active(wme))
 		window_copy_drag_update(c, m);
 	evtimer_del(&data->dragtimer);
+	if (c->tty.mouse_drag_native) {
+		data->cursordrag = CURSORDRAG_NONE;
+		window_copy_redraw_screen(wme);
+	}
 }
 
 static void

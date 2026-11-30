@@ -2391,6 +2391,37 @@ Select the current line.
 .Xc
 Select the current word.
 .It Xo
+.Ic select\-range
+.Op Fl bdrR
+.Ar start-x start-y end-x end-y
+.Xc
+Retain a completed terminal-native selection in copy mode.
+Coordinates are zero-based cells relative to the current viewport, with an
+exclusive end column; rows must be visible and ordered from top to bottom.
+An end at column zero one row below the viewport includes the last row's newline.
+.Fl r
+selects a rectangle.
+Invalid or empty ranges leave the existing selection unchanged.
+The range is anchored to history and remains selected when scrolling offscreen
+and back, including at the live bottom. It does not move the cursor or viewport,
+copy text, or start dragging. Native ranges use exclusive endpoints regardless
+of the configured mode keys.
+With
+.Fl d ,
+continue a terminal's held drag using the client selected by
+.Ic send\-keys Fl c .
+The moving end is the end of the range, or its beginning with
+.Fl b .
+For a rectangle,
+.Fl R
+reverses its horizontal corners to preserve the fixed anchor.
+These flags do not change the initial viewport. Holding the pointer at an edge
+scrolls and extends the selection; moving inward or releasing stops scrolling.
+Release retains the selection and does not invoke auto-copy mouse bindings.
+The
+.Va selection_native
+format is 1 while such a selection is retained, otherwise 0.
+.It Xo
 .Ic selection\-mode
 .Op Ic char | word | line
 .Xc

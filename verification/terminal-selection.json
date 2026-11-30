@@ -9,6 +9,7 @@
     "tests/test_interaction.py",
     "tests/test_scroll_redraw.py",
     "tests/test_hyperlinks.py",
+    "tests/test_native_selection.py",
     "tests/test_codex_clipboard.py"
   ],
   "manual_limits": "Physical Termux gesture/clipboard UI and desktop clipboard permissions require manual device checks. The real-Codex adapter requires TEST_CODEX to name a compatible local build; generic terminal-copy coverage does not depend on it.",

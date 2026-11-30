@@ -20,10 +20,17 @@ cover the final explicit-copy contract, full-frame repaint, literal native CLI
 arguments, repeated selection and a disposable real-Codex transcript using
 terminal-owned selection rather than the retired Codex-owned copy hint.
 
+The XFCE integration can transfer exact completed ranges or a held native drag
+with `select-range`. Edge dragging uses the existing mouse scroll timer and
+keeps the fixed anchor, including all rectangle orientations. Moving inward,
+release, or viewer disconnection stops scrolling. A delegated release bypasses
+auto-copy bindings and leaves the highlight and reading position intact.
+
 ## Verification
 
 ```sh
 uv run pytest -q tests/test_cli.py tests/test_compat_cli.py tests/test_interaction.py tests/test_scroll_redraw.py tests/test_hyperlinks.py tests/test_codex_clipboard.py
+uv run pytest -q tests/test_native_selection.py
 ```
 
 Tests use disposable sockets, processes, HOME directories and emulator/GUI displays.
