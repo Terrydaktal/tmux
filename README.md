@@ -79,7 +79,7 @@ One program has one terminal size; its viewers cannot have independent layouts.
 Native tmux reads `~/.tmux.conf`; `-f FILE` selects another configuration when
 starting a server. Configuration installation is separate from building tmux.
 The local `tmux-simple.conf` symlink points at
-`~/Dev/config/tmux-simple/tmux.conf`; keep it valid when using this setup.
+`~/Dev/config/tmux/tmux.conf`; keep it valid when using this setup.
 Install that repository's configuration with its own `link.sh`. A generic user
 may instead configure native tmux normally; feature notes document required
 options and bindings. Never overwrite an unrelated user configuration.

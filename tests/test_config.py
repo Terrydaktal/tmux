@@ -253,7 +253,7 @@ def test_integration_only_reload_preserves_controls_and_running_program(backend)
         server = backend.run("display-message", "-p", "#{pid}").stdout
         pane = backend.field("pane_pid")
         backend.run("set-option", "-g", "@unrelated", "retained")
-        backend.run("source-file", str(CONFIG_REPO / "tmux-simple/integration.conf"))
+        backend.run("source-file", str(CONFIG_REPO / "tmux/integration.conf"))
         assert backend.run("list-keys", "-T", "root").stdout == keys
         assert backend.run("display-message", "-p", "#{pid}").stdout == server
         assert backend.field("pane_pid") == pane
@@ -301,10 +301,10 @@ def test_titles_only_reload_preserves_controls_and_running_program(backend):
 @pytest.fixture
 def config_installer(backend):
     repo = backend.socket.parent / "config repo"
-    directory = repo / "tmux-simple"
+    directory = repo / "tmux"
     directory.mkdir(parents=True)
     for name in ("link.sh", "tmux.conf", "tmux.fish", "integration.conf"):
-        shutil.copy2(CONFIG_REPO / "tmux-simple" / name, directory / name)
+        shutil.copy2(CONFIG_ROOT / name, directory / name)
     user_config(backend).unlink()
 
     def install():
@@ -325,18 +325,39 @@ def test_config_installer_migrates_managed_links_and_installs_fish_idempotently(
     repo, install = config_installer
     old = user_config(backend)
     if legacy == "managed":
-        old.symlink_to(repo / "tmux/tmux.conf")
+        old.symlink_to(repo / "tmux-simple/tmux.conf")
     elif legacy == "archived":
         old.symlink_to(repo / "legacy/tmux/tmux.conf")
     config_home = Path(backend.env["XDG_CONFIG_HOME"])
     for _ in range(2):
         result = install()
         assert result.returncode == 0, result.stderr
-        assert old.resolve() == repo / "tmux-simple/tmux.conf"
+        assert old.resolve() == repo / "tmux/tmux.conf"
         assert (config_home / "tmux-simple/tmux.conf").resolve() == old.resolve()
         assert (
             config_home / "fish/functions/tmux.fish"
-        ).resolve() == repo / "tmux-simple/tmux.fish"
+        ).resolve() == repo / "tmux/tmux.fish"
+
+
+def test_config_installer_migrates_every_renamed_config_link(backend, config_installer):
+    repo, install = config_installer
+    config_home = Path(backend.env["XDG_CONFIG_HOME"])
+    targets = [
+        user_config(backend),
+        config_home / "tmux-simple/tmux.conf",
+        config_home / "fish/functions/tmux.fish",
+    ]
+    names = ["tmux.conf", "tmux.conf", "tmux.fish"]
+    for target, name in zip(targets, names, strict=True):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.symlink_to(repo / "tmux-simple" / name)
+    for _ in range(2):
+        result = install()
+        assert result.returncode == 0, result.stderr
+        assert not (repo / "tmux-simple").exists()
+        for target, name in zip(targets, names, strict=True):
+            assert target.resolve(strict=True) == repo / "tmux" / name
+    assert not (config_home / "tmux/tmux.conf").exists()
 
 
 @pytest.mark.parametrize("conflict", ["file", "symlink", "broken-link", "fish-file"])
@@ -366,4 +387,4 @@ def test_config_installer_refuses_foreign_files_before_changing_any_link(
 
 def test_bootstrap_uses_the_canonical_config_installer():
     bootstrap = (CONFIG_REPO / "bootstrap.sh").read_text()
-    assert 'bash "$REPO_DIR/tmux-simple/link.sh"' in bootstrap
+    assert 'bash "$REPO_DIR/tmux/link.sh"' in bootstrap

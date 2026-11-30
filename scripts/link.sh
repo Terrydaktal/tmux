@@ -6,6 +6,7 @@ if [[ $# -ne 0 ]]; then
 	exit 2
 fi
 config_root=$(dirname -- "$(readlink -f -- "$root/tmux-simple.conf")")
+legacy_integration="$(dirname -- "$config_root")/tmux-simple/integration.conf"
 sources=(
 	"$root/build/runtime/tmux"
 	"$root/scripts/clipboard.sh"
@@ -26,7 +27,11 @@ for index in "${!targets[@]}"; do
 		exit 1
 	}
 	if [[ -e $target || -L $target ]]; then
-		if [[ ! -L $target ]] || [[ $(readlink -m -- "$target") != $(readlink -m -- "$source_path") ]]; then
+		existing=$(readlink -m -- "$target")
+		if [[ ! -L $target ]] || {
+			[[ $existing != "$(readlink -m -- "$source_path")" ]] &&
+				[[ $target != "$HOME/.local/libexec/tmux/integration.conf" || $existing != "$legacy_integration" ]]
+		}; then
 			echo "Refusing to replace existing path: $target" >&2
 			exit 1
 		fi

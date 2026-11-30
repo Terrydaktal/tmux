@@ -1,0 +1,12 @@
+{
+  "id": "CONFIG-RELOCATION",
+  "owner": "tmux fork maintainers and canonical tmux configuration",
+  "title": "Relocate the canonical configuration without changing live sessions",
+  "observable_contract": "The canonical configuration lives under Dev/config/tmux. The config installer migrates owned links from the former tmux-simple source directory, including dangling links, and remains idempotent. Unrelated files and links are rejected before any installation change. The native installer resolves the canonical config pointer and migrates only the known old integration link. The existing XDG compatibility alias is retained instead of creating a second auto-loaded config. Configuration contents, server sockets, key bindings and running programs are unchanged.",
+  "test_files": [
+    "tests/test_config.py",
+    "tests/test_repo_paths.py"
+  ],
+  "manual_limits": "Host VM bundle lookup coverage does not deploy or restart a VM. Immutable build and verification snapshots retain their historical paths.",
+  "result_policy": "Test reports describe a particular artifact and run; no historical pass is asserted here."
+}
