@@ -1,0 +1,11 @@
+{
+  "id": "TERMINAL-TITLES",
+  "owner": "tmux fork maintainers and canonical tmux configuration",
+  "title": "Preserve Codex task and application identity in terminal titles",
+  "observable_contract": "Codex titles contain the actual pane working directory once and retain the complete task, activity spinner and attention state. A struck-through application prefix is normalized only for parsing and remains struck through in the displayed application label. Combining marks within task text are not removed. Plain and marked application prefixes are recognized even under a differently named launcher. Reloading only the title settings preserves bindings and running programs.",
+  "test_files": [
+    "tests/test_config.py"
+  ],
+  "manual_limits": "Native format expansion and OSC title delivery use private VTE and Termux emulator attachments. Terminal-added window decorations and its own outdated-binary marker are outside the tmux title parser.",
+  "result_policy": "Test reports describe a particular artifact and run; no historical pass is asserted here."
+}

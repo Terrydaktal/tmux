@@ -244,6 +244,102 @@ def test_existing_server_does_not_reload_config_when_attaching_or_creating_sessi
         first.close()
 
 
+@pytest.mark.parametrize("kind", ["vte", "termux"])
+@pytest.mark.parametrize("command", ["codex", "node"])
+def test_struck_codex_titles_keep_task_and_outdated_app_marker(backend, kind, command):
+    home = Path(backend.env["HOME"])
+    cwd = home / "tasks" / "electromagneticfields"
+    cwd.mkdir(parents=True)
+    program = backend.program()
+    executable = home / command
+    executable.symlink_to(program[0])
+    app = Attachment(
+        backend,
+        kind=kind,
+        argv=backend.cli(
+            "new-session",
+            "-s",
+            "test",
+            "-c",
+            str(cwd),
+            "--",
+            str(executable),
+            *program[1:],
+        ),
+    )
+    struck = "".join(character + "\u0336" for character in "codex")
+    task = "Model real-world battery physics"
+    expected_cwd = "~/tasks/electromagneticfields"
+    cases = [
+        (f"{struck} - {expected_cwd} - {task}", struck, f"{expected_cwd} - {task}"),
+        (f"{struck} | {expected_cwd} | {task}", struck, f"{expected_cwd} - {task}"),
+        (f"{struck} {expected_cwd} | {task}", struck, f"{expected_cwd} - {task}"),
+        (f"{struck} - ~/truncated/cwd... - {task}", struck, f"{expected_cwd} - {task}"),
+        (f"{struck} - ~", struck, expected_cwd),
+        (
+            f"{struck} - {expected_cwd} - Task | literal",
+            struck,
+            f"{expected_cwd} - Task - literal",
+        ),
+        *[
+            (
+                f"{struck} {frame} {expected_cwd} - {task}",
+                struck,
+                f"{frame} {expected_cwd} - {task}",
+            )
+            for frame in "\u280b\u2819\u2839\u2838\u283c\u2834\u2826\u2827\u2807\u280f"
+        ],
+        *[
+            (
+                f"{attention} {separator} {struck} {separator} {expected_cwd} {separator} {task}",
+                struck,
+                f"{attention} {expected_cwd} - {task}",
+            )
+            for attention in ("[ ! ] Action Required", "[ . ] Action Required")
+            for separator in ("|", "-")
+        ],
+        # A stale marker within the task is content, not an outdated app prefix.
+        (
+            f"codex | {expected_cwd} | Repair {struck}",
+            "codex",
+            f"{expected_cwd} - Repair {struck}",
+        ),
+        (
+            f"codex | {expected_cwd} | {struck} notes",
+            "codex",
+            f"{expected_cwd} - {struck} notes",
+        ),
+    ]
+    try:
+        app.until(lambda state: b"READY" in state["screen"])
+        assert backend.field("pane_current_command") == command.encode()
+        previous = None
+        for title, expected_app, context in cases:
+            start = len(app.wire)
+            backend.run("select-pane", "-t", "=test:.", "-T", title)
+            expected = f"tmux: test - {expected_app}: {context}".encode()
+            assert (
+                backend.run(
+                    "display-message", "-p", "-t", "=test:.", "#{E:set-titles-string}"
+                ).stdout.strip()
+                == expected
+            ), title
+            if expected != previous:
+                app.until(
+                    lambda state: (
+                        expected
+                        in re.findall(
+                            rb"\x1b\][02];([^\x07\x1b]*)(?:\x07|\x1b\\)",
+                            app.wire[start:],
+                        )
+                    )
+                )
+            assert backend.field("pane_title") == title.encode()
+            previous = expected
+    finally:
+        app.close()
+
+
 def test_integration_only_reload_preserves_controls_and_running_program(backend):
     app = backend.attach()
     try:
