@@ -2595,6 +2595,9 @@ instead of
 .Fl e
 specifies that scrolling to the bottom of the history (to the visible screen)
 should exit copy mode.
+While browsing the same pane with this flag, visible rows that overlap the
+live screen can update in place without changing the scroll position.
+Selections and search results retain their snapshot.
 While in copy mode, pressing a key other than those used for scrolling will
 disable this behaviour.
 This is intended to allow fast scrolling through a pane's history, for

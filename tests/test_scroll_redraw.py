@@ -1,4 +1,5 @@
 import base64
+from pathlib import Path
 
 import pytest
 
@@ -34,6 +35,47 @@ def emulator_rows(state, kind):
     if kind == "termux":
         return [base64.b64decode(row).decode().rstrip() for row in state["lines"]]
     return visible_rows(state["screen"])
+
+
+@pytest.mark.parametrize("kind", ["vte", "termux"])
+def test_one_wheel_tick_keeps_visible_live_rows_current_without_moving(backend, kind):
+    app = backend.attach(kind)
+    try:
+        app.until(lambda state: b"READY" in state["screen"])
+        tty = Path(backend.field("pane_tty").decode())
+
+        def write(output):
+            with tty.open("wb", buffering=0) as sink:
+                sink.write(output)
+
+        write(b"pad\r\n" * 48 + b"\x1b[8;1HWORKING 10s")
+        app.until(lambda state: b"WORKING 10s" in state["screen"])
+        app.send(b"\x1b[<64;2;8M")
+        app.until(lambda state: backend.field("scroll_position") == b"5")
+        history = backend.field("history_size")
+        old = emulator_rows(app.term.state, kind)
+
+        write(b"\x1b[?2026h\x1b[8;1HWORKING 11s")
+        assert b"WORKING 11s" not in app.pump(0.1)["screen"]
+        write(b"\x1b[?2026l")
+        new = app.until(lambda state: b"WORKING 11s" in state["screen"])
+        assert emulator_rows(new, kind) == [
+            line.replace("WORKING 10s", "WORKING 11s") for line in old
+        ]
+        assert backend.field("scroll_position") == b"5"
+        assert backend.field("history_size") == history
+
+        backend.run("send-keys", "-X", "begin-selection")
+        assert backend.field("selection_active") == b"1"
+        write(b"\x1b[8;1HWORKING 12s")
+        assert b"WORKING 11s" in app.pump(0.1)["screen"]
+        backend.run("send-keys", "-X", "select-range", "0", "12", "11", "12")
+        assert backend.field("selection_present") == b"1"
+        write(b"\x1b[8;1HWORKING 13s")
+        assert b"WORKING 11s" in app.pump(0.1)["screen"]
+        assert backend.field("scroll_position") == b"5"
+    finally:
+        app.close()
 
 
 @pytest.mark.parametrize("kind", ["vte", "termux"])

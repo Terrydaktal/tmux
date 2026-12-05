@@ -243,15 +243,17 @@ struct window_copy_cmd_state {
  *
  * In either case, the full content of the copy-mode grid is pointed at by the
  * "backing" field, and is copied into "screen" as needed (that is, when
- * scrolling occurs). When copy-mode is backed by a pane, backing points
- * directly at that pane's screen structure (&wp->base); when backed by a list
- * of output-lines from a command, it points at a newly-allocated screen
- * structure (which is deallocated when the mode ends).
+ * scrolling occurs). Pane copy mode starts from a snapshot of the pane, while
+ * command output has its own backing screen. Nonmodal scrollback can update
+ * the visible part of the snapshot that overlaps the live pane.
  */
 struct window_copy_mode_data {
 	struct screen	 screen;
 
 	struct screen	*backing;
+	uint64_t	 live_history_epoch;
+	int		 live_rows;
+	int		 live_rows_aligned;
 	int		 backing_written; /* backing display started */
 	struct input_ctx *ictx;
 
@@ -509,6 +511,9 @@ window_copy_init(struct window_mode_entry *wme,
 	}
 
 	data->scroll_exit = args_has(args, 'e');
+	data->live_rows = data->scroll_exit && wme->wp == wp;
+	data->live_rows_aligned = !SCREEN_IS_ALTERNATE(base);
+	data->live_history_epoch = base->grid->history_epoch;
 	data->hide_position = args_has(args, 'H');
 
 	if (base->hyperlinks != NULL) {
@@ -1103,6 +1108,8 @@ window_copy_resize(struct window_mode_entry *wme, u_int sx, u_int sy)
 	u_int				 cx, cy, wx, wy, ax, top;
 	int				 reflow;
 
+	/* The two grids can reflow independently; their rows may no longer align. */
+	data->live_rows_aligned = 0;
 	/* Retain the logical top-of-view across a whole resize burst. */
 	if (!data->viewmode && data->oy != 0 && !data->resize_anchor_valid) {
 		top = data->oy < gd->hsize ? gd->hsize - data->oy : 0;
@@ -2938,6 +2945,8 @@ window_copy_cmd_refresh_from_pane(struct window_copy_cmd_state *cs)
 	free(data->backing);
 	data->backing = window_copy_clone_screen(&wp->base, &data->screen, NULL,
 	    NULL, wme->swp != wme->wp);
+	data->live_rows_aligned = !SCREEN_IS_ALTERNATE(&wp->base);
+	data->live_history_epoch = wp->base.grid->history_epoch;
 
 	if (oy_from_top <= screen_hsize(data->backing))
 		data->oy = screen_hsize(data->backing) - oy_from_top;
@@ -2948,6 +2957,60 @@ window_copy_cmd_refresh_from_pane(struct window_copy_cmd_state *cs)
 
 	window_copy_size_changed(wme);
 	return (WINDOW_COPY_CMD_REDRAW);
+}
+
+/* Mirror changed visible rows without rebuilding history or moving the viewport. */
+void
+window_copy_update_live_rows(struct window_pane *wp)
+{
+	struct window_mode_entry	*wme = TAILQ_FIRST(&wp->modes);
+	struct window_copy_mode_data	*data;
+	struct grid			*live = wp->base.grid, *backing;
+	const struct grid_line		*a, *b;
+	struct grid_cell		 ca, cb;
+	u_int				 top, end, y, x, first, last;
+
+	if (wme == NULL || wme->mode != &window_copy_mode ||
+	    wp->base.mode & MODE_SYNC || SCREEN_IS_ALTERNATE(&wp->base))
+		return;
+	data = wme->data;
+	if (!data->live_rows || !data->live_rows_aligned ||
+	    data->screen.sel != NULL || data->cursordrag != CURSORDRAG_NONE ||
+	    data->searchmark != NULL || data->oy >= screen_size_y(&data->screen))
+		return;
+	backing = data->backing->grid;
+	if (live->history_epoch != data->live_history_epoch ||
+	    live->sx != backing->sx || live->sy != backing->sy ||
+	    live->hsize < backing->hsize || data->oy > backing->hsize)
+		return;
+
+	/* Appending to full-screen history does not change row coordinates.
+	 * Rows that have left the screen can receive their last live version. */
+	top = backing->hsize - data->oy;
+	end = top + backing->sy;
+	first = end;
+	last = 0;
+	for (y = backing->hsize; y < end; y++) {
+		a = grid_peek_line(backing, y);
+		b = grid_peek_line(live, y);
+		if (a->cellused == b->cellused &&
+		    ((a->flags ^ b->flags) & GRID_LINE_WRAPPED) == 0) {
+			for (x = 0; x < a->cellused; x++) {
+				grid_get_cell(backing, x, y, &ca);
+				grid_get_cell(live, x, y, &cb);
+				if (ca.us != cb.us || !grid_cells_equal(&ca, &cb))
+					break;
+			}
+			if (x == a->cellused)
+				continue;
+		}
+		grid_duplicate_lines(backing, y, live, y, 1);
+		if (first == end)
+			first = y;
+		last = y;
+	}
+	if (first != end)
+		window_copy_redraw_lines(wme, first - top, last - first + 1);
 }
 
 static enum window_copy_cmd_action

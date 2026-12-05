@@ -870,6 +870,7 @@ struct grid {
 	u_int			 hscrolled;
 	u_int			 hsize;
 	u_int			 hlimit;
+	uint64_t		 history_epoch; /* row coordinates invalidated */
 
 	struct grid_line	*linedata;
 };
@@ -3628,6 +3629,7 @@ void printflike(3, 4) window_copy_add(struct window_pane *, int, const char *,
 void printflike(3, 0) window_copy_vadd(struct window_pane *, int, const char *,
 		     va_list);
 void		 window_copy_scroll(struct window_pane *, int, u_int, u_int, int);
+void		 window_copy_update_live_rows(struct window_pane *);
 void		 window_copy_pageup(struct window_pane *, int);
 void		 window_copy_pagedown(struct window_pane *, int, int);
 void		 window_copy_start_drag(struct client *, struct mouse_event *);

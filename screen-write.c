@@ -969,6 +969,7 @@ screen_write_sync_callback(__unused int fd, __unused short events, void *arg)
 
 	if (wp->base.mode & MODE_SYNC) {
 		wp->base.mode &= ~MODE_SYNC;
+		window_copy_update_live_rows(wp);
 		wp->flags |= PANE_REDRAW;
 	}
 }

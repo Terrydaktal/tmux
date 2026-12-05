@@ -1160,6 +1160,7 @@ window_pane_read_callback(__unused struct bufferevent *bufev, void *data)
 			control_write_output(c, wp);
 	}
 	input_parse_pane(wp);
+	window_copy_update_live_rows(wp);
 	bufferevent_disable(wp->event, EV_READ);
 }
 

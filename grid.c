@@ -319,6 +319,7 @@ grid_create(u_int sx, u_int sy, u_int hlimit)
 	gd->hscrolled = 0;
 	gd->hsize = 0;
 	gd->hlimit = hlimit;
+	gd->history_epoch = 0;
 
 	if (gd->sy != 0)
 		gd->linedata = xcalloc(gd->sy, sizeof *gd->linedata);
@@ -370,6 +371,7 @@ grid_trim_history(struct grid *gd, u_int ny)
 {
 	u_int	remaining;
 
+	gd->history_epoch++;
 	grid_free_lines(gd, 0, ny);
 	remaining = gd->hsize + gd->sy - ny;
 	memmove(&gd->linedata[0], &gd->linedata[ny],
@@ -415,8 +417,9 @@ grid_remove_history(struct grid *gd, u_int ny)
 {
 	u_int	yy, start;
 
-	if (ny > gd->hsize)
+	if (ny == 0 || ny > gd->hsize)
 		return;
+	gd->history_epoch++;
 	start = gd->hsize + gd->sy - ny;
 	for (yy = 0; yy < ny; yy++)
 		grid_free_line(gd, start + yy);
@@ -465,6 +468,7 @@ grid_scroll_history_region(struct grid *gd, u_int upper, u_int lower, u_int bg)
 	u_int			 yy;
 
 	/* Create a space for a new line. */
+	gd->history_epoch++;
 	yy = gd->hsize + gd->sy;
 	gd->linedata = xreallocarray(gd->linedata, yy + 1,
 	    sizeof *gd->linedata);
