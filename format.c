@@ -1557,6 +1557,17 @@ format_cb_client_name(struct format_tree *ft)
 	return (NULL);
 }
 
+/* Both OSC defaults must be available before a pane's startup palette query. */
+static void *
+format_cb_client_palette_ready(struct format_tree *ft)
+{
+	struct client *c = ft->c;
+
+	if (c == NULL || !(c->flags & CLIENT_TERMINAL))
+		return (NULL);
+	return (xstrdup(c->tty.fg != -1 && c->tty.bg != -1 ? "1" : "0"));
+}
+
 /* Callback for client_pid. */
 static void *
 format_cb_client_pid(struct format_tree *ft)
@@ -3261,6 +3272,9 @@ static const struct format_table_entry format_table[] = {
 	},
 	{ "client_name", FORMAT_TABLE_STRING,
 	  format_cb_client_name
+	},
+	{ "client_palette_ready", FORMAT_TABLE_STRING,
+	  format_cb_client_palette_ready
 	},
 	{ "client_pid", FORMAT_TABLE_STRING,
 	  format_cb_client_pid
