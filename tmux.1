@@ -2775,6 +2775,33 @@ is the start of the history and to
 .Fl E
 the end of the visible pane.
 The default is to capture only the visible contents of the pane.
+.It Xo Ic repaint\-pane\-history
+.Fl S Ar start\-line
+.Op Fl d Ar drift
+.Fl t Ar target\-pane
+.Fl w Ar width
+.Ql \-
+.Xc
+Replace a range of physical history rows with styled text read from standard
+input.
+The input consists of alternating old and replacement lines, each terminated
+by a newline, with a total size of at most 8 MiB.
+Old lines use the plain text produced by
+.Ic capture\-pane
+with trailing spaces ignored.
+Each replacement line starts with default attributes and may contain SGR
+escape sequences.
+It must fit within one physical row.
+.Pp
+.Fl S
+specifies the first line as a negative offset from the top of the visible pane.
+.Fl d
+allows a search that many rows in either direction, from 0 to 128 (default 0).
+The pane width must match
+.Fl w
+and the old lines must match exactly one range entirely within the history
+before any rows are replaced.
+On success, print the actual first line offset and the number of replaced rows.
 .It Xo
 .Ic choose\-client
 .Op Fl NryZ

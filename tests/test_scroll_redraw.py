@@ -1,7 +1,35 @@
 import base64
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+
+
+def test_short_right_edge_erase_keeps_native_copy_of_shell_continuation(backend):
+    width = 85
+    command = "printf " + "x" * (width - 2 - len("printf ") - 2) + " \\"
+    next_line = "  continuation-marker"
+    source = (command + "\n" + next_line).encode()
+    wrapped = ("z" * (width - 2) + "  " + "soft-wrap-marker").encode()
+    subprocess.run(
+        [*backend.prefix, "-f", "/dev/null", "new-session", "-d", "-s", "test",
+         "-x", str(width), "-y", "10", "--", sys.executable, "-c",
+         "import sys, time; print(sys.argv[1], flush=True); time.sleep(30)",
+         (source + b"\n" + wrapped).decode()],
+        env=backend.env, timeout=5, check=True, stdin=subprocess.DEVNULL,
+    )
+    backend.run("set-option", "-g", "status", "off")
+    app = backend.attach("vte", existing=True, cols=width, rows=10)
+    try:
+        state = app.until(lambda state: b"soft-wrap-marker" in state["text"])
+        backing = backend.run("capture-pane", "-pJ", "-t", "=test:.").stdout
+        assert source in backing
+        assert source in state["text"]
+        assert wrapped in backing
+        assert wrapped in state["text"]
+    finally:
+        app.close()
 
 
 @pytest.mark.parametrize(

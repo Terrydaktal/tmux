@@ -44,16 +44,19 @@ static const char* tty_draw_line_states[] = {
 /* Clear part of the line. */
 static void
 tty_draw_line_clear(struct tty *tty, u_int px, u_int py, u_int nx,
-    const struct grid_cell *defaults, u_int bg, int wrapped)
+    const struct grid_cell *defaults, u_int bg, int wrapped, int short_tail)
 {
 	/* Nothing to clear. */
 	if (nx == 0)
 		return;
 
-	/* If genuine BCE is available, can try escape sequences. */
+	/*
+	 * Use erase even for short right-edge runs on unwrapped rows so the
+	 * outer terminal doesn't turn redraw padding into copied spaces.
+	 */
 	if (tty->client->overlay_check == NULL &&
 	    !wrapped &&
-	    nx >= 10 &&
+	    (nx >= 10 || (short_tail && px + nx >= tty->sx)) &&
 	    !tty_fake_bce(tty, defaults, bg)) {
 		/* Off the end of the line, use EL if available. */
 		if (px + nx >= tty->sx && tty_term_has(tty->term, TTYC_EL)) {
@@ -100,7 +103,7 @@ tty_draw_line(struct tty *tty, struct screen *s, u_int px, u_int py, u_int nx,
 	struct grid_line	*gl;
 	u_int			 i, j, last_i, cx, ex, width;
 	u_int			 cellsize, bg;
-	int			 flags, empty, wrapped = 0;
+	int		 flags, empty, short_tail, wrapped = 0;
 	char			 buf[1000];
 	size_t			 len;
 	enum tty_draw_line_state current_state, next_state;
@@ -124,7 +127,9 @@ tty_draw_line(struct tty *tty, struct screen *s, u_int px, u_int py, u_int nx,
 	 * Clamp the width to cellsize - note this is not cellused, because
 	 * there may be empty background cells after it (from BCE).
 	 */
-	cellsize = grid_get_line(gd, gd->hsize + py)->cellsize;
+	gl = grid_get_line(gd, gd->hsize + py);
+	cellsize = gl->cellsize;
+	short_tail = !(gl->flags & GRID_LINE_WRAPPED);
 	if (screen_size_x(s) > cellsize)
 		ex = cellsize;
 	else
@@ -175,7 +180,7 @@ tty_draw_line(struct tty *tty, struct screen *s, u_int px, u_int py, u_int nx,
 		}
 		tty_attributes(tty, &last, defaults, palette, s->hyperlinks);
 		log_debug("%s: clearing %u padding cells", __func__, cx);
-		tty_draw_line_clear(tty, atx, aty, cx, defaults, bg, 0);
+		tty_draw_line_clear(tty, atx, aty, cx, defaults, bg, 0, 0);
 		if (cx == ex)
 			goto out;
 		atx += cx;
@@ -277,7 +282,8 @@ tty_draw_line(struct tty *tty, struct screen *s, u_int px, u_int py, u_int nx,
 				tty_attributes(tty, &last, defaults, palette,
 				    s->hyperlinks);
 				tty_draw_line_clear(tty, atx + last_i, aty,
-				    i - last_i, defaults, last.bg, wrapped);
+				    i - last_i, defaults, last.bg, wrapped,
+				    short_tail);
 				wrapped = 0;
 			} else if (next_state != TTY_DRAW_LINE_SAME &&
 			    len != 0) {

@@ -3004,6 +3004,62 @@ window_copy_update_live_rows(struct window_pane *wp)
 		window_copy_redraw_lines(wme, first - top, last - first + 1);
 }
 
+/* Mirror a history edit into a copy-mode snapshot with the same rows. */
+void
+window_copy_update_history_rows(struct window_pane *wp, u_int first,
+    struct grid *replacement, u_int nrows)
+{
+	struct window_mode_entry	*wme;
+	struct window_copy_mode_data	*data;
+	struct grid			*live = wp->base.grid, *backing;
+	char				*a, *b;
+	u_int				 y, view, top, bottom, count;
+	int				 equal, flags;
+
+	TAILQ_FOREACH(wme, &wp->modes, entry) {
+		if (wme->mode == &window_copy_mode && wme->swp == wp)
+			break;
+	}
+	if (wme == NULL)
+		return;
+	data = wme->data;
+	backing = data->backing->grid;
+	if (!data->live_rows_aligned ||
+	    data->live_history_epoch != live->history_epoch ||
+	    backing->sx != live->sx || data->oy > backing->hsize ||
+	    first >= backing->hsize + backing->sy)
+		return;
+
+	count = backing->hsize + backing->sy - first;
+	if (count > nrows)
+		count = nrows;
+	flags = GRID_STRING_EMPTY_CELLS|GRID_STRING_TRIM_SPACES;
+	for (y = first; y < first + count; y++) {
+		a = grid_string_cells(backing, 0, y, backing->sx, NULL, flags,
+		    data->backing);
+		b = grid_string_cells(live, 0, y, live->sx, NULL, flags, &wp->base);
+		equal = strcmp(a, b) == 0;
+		free(a);
+		free(b);
+		if (!equal)
+			return;
+	}
+	grid_duplicate_lines(backing, first, replacement, 0, count);
+	if (wme != TAILQ_FIRST(&wp->modes))
+		return;
+
+	view = backing->hsize - data->oy;
+	top = first > view ? first : view;
+	bottom = view + screen_size_y(&data->screen);
+	if (bottom > first + count)
+		bottom = first + count;
+	if (top < bottom) {
+		if (data->searchmark != NULL && !data->timeout)
+			window_copy_search_marks(wme, NULL, data->searchregex, 1);
+		window_copy_redraw_lines(wme, top - view, bottom - top);
+	}
+}
+
 static enum window_copy_cmd_action
 window_copy_cmd_recentre_top_bottom(struct window_copy_cmd_state *cs)
 {

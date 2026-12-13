@@ -1,6 +1,7 @@
 import base64
 import re
 import shlex
+from pathlib import Path
 
 import pytest
 from conftest import mosh
@@ -220,6 +221,56 @@ def test_wheel_down_returns_to_live_view_and_focus_does_not(backend):
         app.send(b"\x1b[<65;2;8M" * 10)
         app.until(lambda s: b"HISTORY-END" in s["screen"])
         assert backend.field("pane_in_mode") == b"0"
+    finally:
+        app.close()
+
+
+@pytest.mark.parametrize("kind", ["termux", "vte"])
+@pytest.mark.parametrize("selected", [False, True])
+def test_wheel_refreshes_grown_history_without_replacing_selection(
+    backend, kind, selected
+):
+    app = backend.attach(kind)
+    try:
+        history(backend, app)
+        scroll(backend, app)
+        if selected:
+            backend.run("send-keys", "-X", "select-range", "1", "8", "8", "8")
+            assert backend.field("selection_present") == b"1"
+
+        snapshot = int(backend.field("copy_position_limit"))
+        position = int(backend.field("scroll_position"))
+        tty = Path(backend.field("pane_tty").decode())
+
+        def append_history():
+            size = int(backend.field("history_size"))
+            with tty.open("wb", buffering=0) as sink:
+                sink.write(b"LIVE-AFTER-SCROLL\r\n" * 12)
+            app.until(lambda state: int(backend.field("history_size")) == size + 12)
+
+        assert snapshot == int(backend.field("history_size"))
+        append_history()
+        assert int(backend.field("copy_position_limit")) == snapshot
+        app.send(b"\x1b[<64;2;8M")
+        up = position + 5 + (0 if selected else 12)
+        app.until(lambda state: int(backend.field("scroll_position")) == up)
+        assert int(backend.field("copy_position_limit")) == snapshot + (
+            0 if selected else 12
+        )
+        assert backend.field("selection_present") == (b"1" if selected else b"0")
+
+        append_history()
+        app.send(b"\x1b[<65;2;8M")
+        down = up - 5 + (0 if selected else 12)
+        app.until(lambda state: int(backend.field("scroll_position")) == down)
+        assert int(backend.field("copy_position_limit")) == snapshot + (
+            0 if selected else 24
+        )
+        assert backend.field("selection_present") == (b"1" if selected else b"0")
+        if not selected:
+            app.send(b"\x1b[<65;2;8M" * (down // 5 + 1))
+            app.until(lambda state: b"LIVE-AFTER-SCROLL" in state["screen"])
+            assert backend.field("pane_in_mode") == b"0"
     finally:
         app.close()
 
