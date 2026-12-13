@@ -109,7 +109,7 @@ static void	window_copy_pipe(struct window_mode_entry *,
 		    struct session *, const char *);
 static void	window_copy_copy_pipe(struct window_mode_entry *,
 		    struct session *, const char *, const char *,
-		    int, int);
+		    int, int, struct client *);
 static void	window_copy_copy_selection(struct window_mode_entry *,
 		    const char *, int, int);
 static void	window_copy_append_selection(struct window_mode_entry *);
@@ -1394,7 +1394,7 @@ window_copy_do_copy_end_of_line(struct window_copy_cmd_state *cs, int pipe,
 	if (s != NULL) {
 		if (pipe)
 			window_copy_copy_pipe(wme, s, prefix, command,
-			    set_paste, set_clip);
+			    set_paste, set_clip, NULL);
 		else
 			window_copy_copy_selection(wme, prefix,
 			    set_paste, set_clip);
@@ -1482,7 +1482,7 @@ window_copy_do_copy_line(struct window_copy_cmd_state *cs, int pipe, int cancel)
 	if (s != NULL) {
 		if (pipe)
 			window_copy_copy_pipe(wme, s, prefix, command,
-			    set_paste, set_clip);
+			    set_paste, set_clip, NULL);
 		else
 			window_copy_copy_selection(wme, prefix,
 			    set_paste, set_clip);
@@ -2536,8 +2536,6 @@ window_copy_cmd_copy_pipe_no_clear(struct window_copy_cmd_state *cs)
 	const char			*arg1 = args_string(cs->wargs, 1);
 	int				 set_paste = !args_has(cs->wargs, 'P');
 	int				 set_clip = !args_has(cs->wargs, 'C');
-	char				*selection;
-	size_t				 selection_size;
 	int				 direct_clip;
 
 	/* Selection release must survive pending redraws, on the selecting client. */
@@ -2551,14 +2549,7 @@ window_copy_cmd_copy_pipe_no_clear(struct window_copy_cmd_state *cs)
 	if (s != NULL && arg0 != NULL && *arg0 != '\0')
 		command = format_single(NULL, arg0, c, s, wl, wp);
 	window_copy_copy_pipe(wme, s, prefix, command,
-	    set_paste, set_clip && !direct_clip);
-	if (direct_clip) {
-		selection = window_copy_get_selection(wme, &selection_size);
-		if (selection != NULL) {
-			tty_set_selection(&c->tty, "c", selection, selection_size);
-			free(selection);
-		}
-	}
+	    set_paste, set_clip, direct_clip ? c : NULL);
 	free(command);
 
 	free(prefix);
@@ -5742,15 +5733,18 @@ window_copy_pipe(struct window_mode_entry *wme, struct session *s,
 
 static void
 window_copy_copy_pipe(struct window_mode_entry *wme, struct session *s,
-    const char *prefix, const char *cmd, int set_paste, int set_clip)
+    const char *prefix, const char *cmd, int set_paste, int set_clip,
+    struct client *direct_client)
 {
 	void	*buf;
 	size_t	 len;
 
 	buf = window_copy_pipe_run(wme, s, cmd, &len);
 	if (buf != NULL) {
+		if (direct_client != NULL)
+			tty_set_selection(&direct_client->tty, "c", buf, len);
 		window_copy_copy_buffer(wme, prefix, buf, len, set_paste,
-		    set_clip);
+		    set_clip && direct_client == NULL);
 	}
 }
 

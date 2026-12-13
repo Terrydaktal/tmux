@@ -168,7 +168,7 @@ static void	input_osc_9(struct input_ctx *, const char *);
 static void	input_osc_10(struct input_ctx *, const char *);
 static void	input_osc_11(struct input_ctx *, const char *);
 static void	input_osc_12(struct input_ctx *, const char *);
-static void	input_osc_52(struct input_ctx *, const char *);
+static void	input_osc_52(struct input_ctx *, const char *, struct client *);
 static void	input_osc_104(struct input_ctx *, const char *);
 static void	input_osc_110(struct input_ctx *, const char *);
 static void	input_osc_111(struct input_ctx *, const char *);
@@ -2651,6 +2651,7 @@ input_clipboard_pipe(struct client *c, const void *data, size_t len)
 static int
 input_dcs_clipboard(struct input_ctx *ictx)
 {
+	struct client	*c;
 	const char	 prefix[] = "tmux;\033]52;";
 	const char	*selectors = "cpqs01234567", *base64 =
 	    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
@@ -2660,7 +2661,7 @@ input_dcs_clipboard(struct input_ctx *ictx)
 	int		 data = 0;
 
 	if (len <= size || memcmp(ictx->input_buf, prefix, size) != 0 ||
-	    input_clipboard_client(ictx) == NULL)
+	    (c = input_clipboard_client(ictx)) == NULL)
 		return (0);
 	p = ictx->input_buf + size;
 	if (ictx->input_buf[len - 1] == '\007')
@@ -2681,7 +2682,7 @@ input_dcs_clipboard(struct input_ctx *ictx)
 	}
 	if (data) {
 		request = xstrndup(p, len - size);
-		input_osc_52(ictx, request);
+		input_osc_52(ictx, request, c);
 		free(request);
 	}
 	return (1);
@@ -2829,7 +2830,7 @@ input_exit_osc(struct input_ctx *ictx)
 		input_osc_12(ictx, p);
 		break;
 	case 52:
-		input_osc_52(ictx, p);
+		input_osc_52(ictx, p, NULL);
 		break;
 	case 104:
 		input_osc_104(ictx, p);
@@ -3364,10 +3365,10 @@ input_osc_52_parse(struct input_ctx *ictx, const char *p, u_char **out,
 
 /* Handle the OSC 52 sequence for setting the clipboard. */
 static void
-input_osc_52(struct input_ctx *ictx, const char *p)
+input_osc_52(struct input_ctx *ictx, const char *p, struct client *viewer)
 {
 	struct window_pane	*wp = ictx->wp;
-	struct client		*c;
+	struct client		*c = NULL;
 	struct screen_write_ctx	 ctx;
 	u_char			*out;
 	int			 outlen;
@@ -3376,8 +3377,8 @@ input_osc_52(struct input_ctx *ictx, const char *p)
 	if (!input_osc_52_parse(ictx, p, &out, &outlen, clip))
 		return;
 
-	c = (*clip == '\0' || strchr(clip, 'c') != NULL) ?
-	    input_clipboard_client(ictx) : NULL;
+	if (*clip == '\0' || strchr(clip, 'c') != NULL)
+		c = viewer != NULL ? viewer : input_clipboard_client(ictx);
 	if (c != NULL) {
 		/* Clipboard delivery must not be dropped by screen redraw filters. */
 		tty_set_selection(&c->tty, "c", out, outlen);
