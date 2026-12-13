@@ -1,6 +1,7 @@
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -45,11 +46,6 @@ def test_active_pane_title_spinners_and_attention_reach_each_terminal(backend, k
     try:
         app.until(lambda state: b"READY" in state["screen"])
         assert backend.run("show-options", "-gv", "set-titles").stdout == b"on\n"
-        assert backend.run("show-options", "-gv", "set-titles-string").stdout == (
-            b"tmux: #{session_name} - "
-            b"#{?#{E:@codex-title-enabled},#{E:@codex-title-value},"
-            b"#{s/ \\| / - /g:pane_title}}\n"
-        )
         second = backend.attach(kind, existing=True)
         second.until(lambda state: b"READY" in state["screen"])
         for title in [
@@ -92,6 +88,196 @@ def test_active_pane_title_spinners_and_attention_reach_each_terminal(backend, k
     finally:
         if second:
             second.close()
+        app.close()
+
+
+def test_chat_title_shortens_home_without_affecting_other_directories(backend):
+    home = Path(backend.env["HOME"])
+    project = home / "project"
+    other = home.with_name(home.name + "-other")
+    project.mkdir()
+    other.mkdir()
+    for name, cwd, expected in (
+        ("~-agy", home, "~"),
+        ("~/project-agy", project, "~/project"),
+        ("/other-agy", other, str(other)),
+    ):
+        subprocess.run(
+            backend.cli(
+                "new-session", "-d", "-s", name, "-c", str(cwd), "/bin/sleep", "30"
+            ),
+            env=backend.env,
+            capture_output=True,
+            timeout=5,
+            check=True,
+        )
+        backend.run("select-pane", "-t", f"={name}:", "-T", f"agy - {expected}")
+        title = backend.run(
+            "display-message", "-p", "-t", f"={name}:", "#{E:set-titles-string}"
+        )
+        assert title.stdout == f"tmux - agy - {expected}\n".encode()
+
+
+@pytest.mark.parametrize("kind", ["vte", "termux"])
+def test_directory_named_chat_titles_use_app_and_real_directory(backend, kind):
+    cwd = Path(backend.env["HOME"]) / "tasks" / "phone.management"
+    cwd.mkdir(parents=True)
+    subprocess.run(
+        backend.cli(
+            "new-session", "-d", "-s", "test", "-c", str(cwd), "--", *backend.program()
+        ),
+        env=backend.env,
+        capture_output=True,
+        timeout=5,
+        check=True,
+    )
+    app = backend.attach(kind, existing=True)
+    try:
+        app.until(lambda state: b"READY" in state["screen"])
+        session = "test"
+        for name, title_app in (
+            ("~/tasks/phone%2Emanagement-agy", "agy"),
+            ("~/tasks/phone%2Emanagement-codex", "codex"),
+            ("/other/work-pi", "π"),
+        ):
+            start = len(app.wire)
+            backend.run("rename-session", "-t", f"={session}", name)
+            backend.run(
+                "select-pane",
+                "-t",
+                f"={name}:.",
+                "-T",
+                f"{title_app} - ~/tasks/phone.management",
+            )
+            expected = f"tmux - {title_app} - ~/tasks/phone.management".encode()
+            app.until(lambda state: expected in app.wire[start:])
+            session = name
+            marked_app = "".join(f"{char}\u0336" for char in title_app)
+            pane_title = f"{marked_app} - ~/tasks/phone.management"
+            if title_app == "codex":
+                pane_title = f"[ ! ] Action Required - ⠋ {pane_title}"
+            start = len(app.wire)
+            backend.run("select-pane", "-t", f"={session}:.", "-T", pane_title)
+            marked_title = f"tmux - {marked_app} - ~/tasks/phone.management".encode()
+            app.until(lambda state: marked_title in app.wire[start:])
+            start = len(app.wire)
+            backend.run("select-pane", "-t", f"={session}:.", "-T", "u̶nknown - Ready")
+            command = (
+                backend.run(
+                    "display-message",
+                    "-p",
+                    "-t",
+                    f"={session}:.",
+                    "#{pane_current_command}",
+                )
+                .stdout.strip()
+                .decode()
+            )
+            fallback = f"tmux - {command} - ~/tasks/phone.management".encode()
+            app.until(lambda state: fallback in app.wire[start:])
+        backend.run("rename-session", "-t", f"={session}", "my-manual-pi")
+        start = len(app.wire)
+        backend.run(
+            "select-pane", "-t", "=my-manual-pi:.", "-T", "My task | My project"
+        )
+        app.until(
+            lambda state: (
+                b"tmux: my-manual-pi - My task - My project" in app.wire[start:]
+            )
+        )
+    finally:
+        app.close()
+
+
+@pytest.mark.parametrize("suffix", ["codex", "agy", "pi"])
+def test_generated_title_returns_to_shell_without_using_the_session_app(
+    backend, suffix
+):
+    home = Path(backend.env["HOME"])
+    fish = home / "fish"
+    fish.symlink_to("/usr/bin/sleep")
+    session = f"~/project-{suffix}"
+    subprocess.run(
+        backend.cli(
+            "new-session", "-d", "-s", session, "-c", str(home), "--", str(fish), "30"
+        ),
+        env=backend.env,
+        capture_output=True,
+        timeout=5,
+        check=True,
+    )
+    target = f"={session}:."
+    assert (
+        backend.run(
+            "display-message", "-p", "-t", target, "#{pane_current_command}"
+        ).stdout
+        == b"fish\n"
+    )
+    for app in ["pi", "π"] if suffix == "pi" else [suffix]:
+        for marked in [False, True]:
+            label = "".join(f"{char}\u0336" for char in app) if marked else app
+            backend.run("select-pane", "-t", target, "-T", f"{label} - ~")
+            expected = label if marked else ("π" if app == "pi" else app)
+            assert (
+                backend.run(
+                    "display-message", "-p", "-t", target, "#{E:set-titles-string}"
+                ).stdout
+                == f"tmux - {expected} - ~\n".encode()
+            )
+    # An interactive shell replaces the pane's application title on returning to its prompt.
+    backend.run("select-pane", "-t", target, "-T", "fish ~")
+    assert (
+        backend.run(
+            "display-message", "-p", "-t", target, "#{E:set-titles-string}"
+        ).stdout
+        == b"tmux - fish - ~\n"
+    )
+    assert (
+        backend.run("display-message", "-p", "-t", target, "#{session_name}")
+        .stdout.strip()
+        .decode()
+        == session
+    )
+
+
+@pytest.mark.parametrize("agent", ["codex", "agy", "pi"])
+def test_generated_title_tracks_a_program_exiting_to_a_real_fish_prompt(backend, agent):
+    fish = shutil.which("fish")
+    if fish is None:
+        pytest.skip("Fish is required for the real prompt title transition")
+    home = Path(backend.env["HOME"])
+    program = home / agent
+    label = "π" if agent == "pi" else agent
+    title = f"\x1b]2;{label} - ~\x07".encode()
+    program.write_text(
+        f"#!{sys.executable}\n"
+        "import os, time\n"
+        f"os.write(1, {title!r})\n"
+        "time.sleep(1.5)\n"
+    )
+    program.chmod(0o700)
+    app = Attachment(
+        backend,
+        argv=backend.cli(
+            "new-session",
+            "-s",
+            f"~/project-{agent}",
+            "-c",
+            str(home),
+            "--",
+            fish,
+            "--no-config",
+            "--interactive",
+        ),
+    )
+    try:
+        app.until(lambda state: b"tmux - fish - ~" in app.wire)
+        start = len(app.wire)
+        app.send(f"{program}\r".encode())
+        app.until(lambda state: f"tmux - {label} - ~".encode() in app.wire[start:])
+        start = len(app.wire)
+        app.until(lambda state: b"tmux - fish - ~" in app.wire[start:])
+    finally:
         app.close()
 
 
@@ -373,7 +559,9 @@ def test_titles_only_reload_preserves_controls_and_running_program(backend):
         titles = "\n".join(
             line
             for line in (ROOT / "tmux-simple.conf").read_text().splitlines()
-            if line.startswith(("set -g @codex-title-", "set -g set-titles"))
+            if line.startswith(
+                ("set -g @codex-title-", "set -g @agent-title-", "set -g set-titles")
+            )
         )
         subprocess.run(
             [*backend.prefix, "-N", "source-file", "-"],
@@ -388,8 +576,8 @@ def test_titles_only_reload_preserves_controls_and_running_program(backend):
         assert backend.field("pane_pid") == pane
         assert backend.run("show-options", "-gv", "@unrelated").stdout == b"retained\n"
         assert backend.run(
-            "show-options", "-gv", "set-titles-string"
-        ).stdout.startswith(b"tmux: #{session_name} - ")
+            "display-message", "-p", "-t", "=test:", "#{E:set-titles-string}"
+        ).stdout.startswith(b"tmux: test - ")
     finally:
         app.close()
 
