@@ -149,6 +149,8 @@ applications. They must not attach to real sessions, query a live VM or use the
 desktop clipboard. Optional real-application checks use disposable saved data.
 `TMUX_MOSH_ROOT`, `TEST_XFCE_TERMINAL`, `TEST_XFCE_LINKS` and `TEST_CODEX` select
 explicit integration dependencies when their default paths are unavailable.
+Set `TEST_CODEX` to a rebuilt Codex fork to exercise viewer-aware `/exit` and
+`Ctrl+C` through two real tmux attachments in `tests/test_viewer_quit.py`.
 See the feature inventories for actual coverage and manual device limitations.
 
 Verification contracts describe behavior, not an asserted permanent pass.

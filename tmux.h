@@ -1252,6 +1252,7 @@ struct visible_ranges {
 struct window_pane {
 	u_int		 id;
 	u_int		 active_point;
+	char		 viewer_quit_cookie[33];
 
 	struct window	*window;
 	struct options	*options;
@@ -2035,6 +2036,7 @@ typedef void (*overlay_free_cb)(struct client *, void *);
 typedef void (*overlay_resize_cb)(struct client *, void *);
 struct client {
 	const char		*name;
+	unsigned long long	 viewer_id;
 	struct tmuxpeer		*peer;
 	const char		*user;
 	struct cmdq_list	*queue;
@@ -3468,6 +3470,8 @@ int		 window_pane_set_mode(struct window_pane *,
 		     struct cmd_find_state *, struct args *);
 void		 window_pane_reset_mode(struct window_pane *);
 void		 window_pane_reset_mode_all(struct window_pane *);
+int		 pane_viewer_quit_key(struct window_pane *, struct client *,
+		     struct session *, key_code);
 int		 window_pane_key(struct window_pane *, struct client *,
 		     struct session *, struct winlink *, key_code,
 		     struct mouse_event *);

@@ -121,6 +121,7 @@ dist_tmux_SOURCES = \
 	cmd-new-session.c \
 	cmd-new-window.c \
 	cmd-parse.y \
+	cmd-pane-viewer-quit.c \
 	cmd-paste-buffer.c \
 	cmd-pipe-pane.c \
 	cmd-queue.c \

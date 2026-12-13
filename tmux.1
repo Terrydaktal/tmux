@@ -3469,6 +3469,29 @@ Move to the next window in the session.
 If
 .Fl a
 is used, move to the next window with an alert.
+.It Xo Ic pane\-viewer\-quit
+.Op Fl r
+.Fl t Ar target\-pane
+.Ar cookie
+.Ar pid | session-id viewer-id
+.Xc
+Internal interface for foreground applications that distinguish leaving one
+viewer from shutting down the whole pane.
+With
+.Fl r ,
+register a 32-character lowercase hexadecimal cookie and the foreground pane
+process ID; on success print
+.Dq ready .
+Registered panes using bracketed paste receive an origin record in place of
+Enter or Ctrl+C forwarded from an interactive viewer.
+The application submits the cookie and the session and viewer IDs from the
+record only when the input would normally quit.
+If another viewer is attached, detach the requesting viewer and print
+.Dq detached ;
+otherwise print
+.Dq last
+and leave shutdown to the application.
+Reject stale or mismatched origins without detaching anyone.
 .Tg pipep
 .It Xo Ic pipe\-pane
 .Op Fl IOo

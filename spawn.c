@@ -262,6 +262,7 @@ spawn_pane(struct spawn_context *sc, char **cause)
 		input_free(sc->wp0->ictx);
 		sc->wp0->ictx = NULL;
 		new_wp = sc->wp0;
+		new_wp->viewer_quit_cookie[0] = '\0';
 		new_wp->flags &= ~(PANE_STATUSREADY|PANE_STATUSDRAWN);
 	} else {
 		if (sc->lc == NULL) {

@@ -1,0 +1,9 @@
+{
+  "id": "PANE-VIEWER-QUIT",
+  "owner": "tmux and Codex fork maintainers and the automatic Fish launcher",
+  "title": "Quit only the requesting viewer unless it is the last viewer",
+  "observable_contract": "In an opted-in Codex pane, a quit command detaches the viewer that submitted it while any other viewer remains. A request from the last viewer permits Codex to shut down normally. A stale or unauthenticated origin never detaches another viewer or shuts down the pane. Normal panes, paste contents, interruptions and passive disconnects are unchanged.",
+  "test_files": ["tests/test_viewer_quit.py"],
+  "manual_limits": "The cross-fork PTY checks require TEST_CODEX pointing to a rebuilt Codex executable. TEST_MOSH_CLIENT and TEST_MOSH_SERVER also enable the loopback UDP check. These use VTE and Termux emulators, not a physical phone or a live desktop session.",
+  "result_policy": "Test reports describe a particular artifact and run; no historical pass is asserted here."
+}

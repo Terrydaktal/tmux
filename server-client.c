@@ -286,11 +286,13 @@ server_client_is_default_key_table(struct client *c, struct key_table *table)
 struct client *
 server_client_create(int fd)
 {
+	static unsigned long long next_viewer_id;
 	struct client	*c;
 
 	setblocking(fd, 0);
 
 	c = xcalloc(1, sizeof *c);
+	c->viewer_id = ++next_viewer_id;
 	c->references = 1;
 	c->peer = proc_add_peer(server_proc, fd, server_client_dispatch, c);
 
