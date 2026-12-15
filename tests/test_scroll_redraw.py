@@ -62,7 +62,14 @@ def visible_rows(data):
 def emulator_rows(state, kind):
     if kind == "termux":
         return [base64.b64decode(row).decode().rstrip() for row in state["lines"]]
-    return visible_rows(state["screen"])
+    # VTE joins soft wraps. Split these single-cell ASCII fixtures back into
+    # physical rows before comparing with capture-pane (without -J).
+    width = state["cols"]
+    return [
+        line[start : start + width].rstrip()
+        for line in state["screen"].decode().splitlines()
+        for start in range(0, max(1, len(line)), width)
+    ]
 
 
 @pytest.mark.parametrize("kind", ["vte", "termux"])
