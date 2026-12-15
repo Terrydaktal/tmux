@@ -17,12 +17,16 @@
  */
 
 #include <sys/types.h>
+#include <sys/stat.h>
 
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "tmux.h"
 
@@ -35,6 +39,100 @@ static struct cmdq_item	 *cfg_item;
 int                       cfg_quiet = 1;
 char                    **cfg_files;
 u_int                     cfg_nfiles;
+
+/* Track startup files (including source-file), not arbitrary later snippets.
+ * Bound work for status queries and never retain plaintext configuration. */
+#define CFG_TRACK_SIZE (1024 * 1024)
+static struct cfg_image {
+	char		*path;
+	uint64_t	 hash;
+	size_t		 size;
+} cfg_images[64];
+static size_t	cfg_bytes;
+static u_int	cfg_count;
+static uint64_t	cfg_next_check;
+
+/* FNV-1a is a change detector, not an authentication check. */
+static uint64_t
+cfg_hash(const void *buf, size_t len)
+{
+	const unsigned char	*p = buf;
+	uint64_t		 h = UINT64_C(14695981039346656037);
+
+	while (len-- != 0)
+		h = (h ^ *p++) * UINT64_C(1099511628211);
+	return (h);
+}
+
+static void
+cfg_record(const char *path, const void *buf, size_t len)
+{
+	struct cfg_image	*image = NULL;
+	struct stat		 sb, old;
+	u_int			 i;
+
+	if (*path != '/' || stat(path, &sb) != 0 || !S_ISREG(sb.st_mode))
+		return;
+	for (i = 0; i < cfg_count; i++) {
+		image = &cfg_images[i];
+		/* source-file may use the real path behind ~/.tmux.conf. */
+		if (strcmp(path, image->path) == 0 ||
+		    (stat(image->path, &old) == 0 && sb.st_dev == old.st_dev &&
+		    sb.st_ino == old.st_ino))
+			break;
+	}
+	if (i == cfg_count) {
+		if (cfg_finished || i == nitems(cfg_images) ||
+		    len > CFG_TRACK_SIZE - cfg_bytes)
+			return;
+		image = &cfg_images[cfg_count++];
+		image->path = xstrdup(path);
+	}
+	if (len > CFG_TRACK_SIZE - cfg_bytes + image->size)
+		return;
+	cfg_bytes = cfg_bytes - image->size + len;
+	image->size = len;
+	image->hash = cfg_hash(buf, len);
+	cfg_next_check = 0;
+}
+
+int
+cfg_changed(void)
+{
+	static int		 changed;
+	struct cfg_image	*image;
+	struct stat		 sb;
+	uint64_t		 now = get_timer();
+	u_int			 i;
+	int			 fd;
+	FILE			*f;
+	char			*buf;
+
+	/* Share the result across all viewers and rows of list-clients. */
+	if (now < cfg_next_check)
+		return (changed);
+	cfg_next_check = now + 1000;
+	changed = 0;
+	for (i = 0; i < cfg_count && !changed; i++) {
+		image = &cfg_images[i];
+		fd = open(image->path, O_RDONLY|O_NONBLOCK|O_NOCTTY);
+		if (fd == -1) {
+			changed = (errno == ENOENT);
+			continue;
+		}
+		if (fstat(fd, &sb) != 0 || !S_ISREG(sb.st_mode) ||
+		    (f = fdopen(fd, "r")) == NULL) {
+			close(fd);
+			continue;
+		}
+		buf = xmalloc(image->size + 1);
+		changed = (fread(buf, 1, image->size + 1, f) != image->size ||
+		    cfg_hash(buf, image->size) != image->hash) && !ferror(f);
+		free(buf);
+		fclose(f);
+	}
+	return (changed);
+}
 
 static enum cmd_retval
 cfg_client_done(__unused struct cmdq_item *item, __unused void *data)
@@ -97,6 +195,10 @@ load_cfg(const char *path, struct client *c, struct cmdq_item *item,
     struct cmd_find_state *current, int flags, struct cmdq_item **new_item)
 {
 	FILE			*f;
+	struct stat		 sb;
+	char			*buf;
+	size_t			 len;
+	int			 retval;
 	struct cmd_parse_input	 pi;
 	struct cmd_parse_result	*pr;
 	struct cmdq_item	*new_item0;
@@ -113,6 +215,22 @@ load_cfg(const char *path, struct client *c, struct cmdq_item *item,
 		return (-1);
 	}
 
+	/* Use the exact bytes parsed, not a second read after loading. Keep the
+	 * streaming parser for pipes and unusually large files. */
+	if (fstat(fileno(f), &sb) == 0 && S_ISREG(sb.st_mode) &&
+	    sb.st_size >= 0 && sb.st_size <= CFG_TRACK_SIZE) {
+		buf = xmalloc(sb.st_size + 1);
+		len = fread(buf, 1, sb.st_size + 1, f);
+		if (feof(f) && !ferror(f)) {
+			fclose(f);
+			retval = load_cfg_from_buffer(buf, len, path, c, item,
+			    current, flags, new_item);
+			free(buf);
+			return (retval);
+		}
+		free(buf);
+		rewind(f);
+	}
 	memset(&pi, 0, sizeof pi);
 	pi.flags = flags;
 	pi.file = path;
@@ -183,6 +301,7 @@ load_cfg_from_buffer(const void *buf, size_t len, const char *path,
 		cmd_list_free(pr->cmdlist);
 		return (0);
 	}
+	cfg_record(path, buf, len);
 
 	if (item != NULL)
 		state = cmdq_copy_state(cmdq_get_state(item), current);

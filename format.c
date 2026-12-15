@@ -1732,6 +1732,13 @@ format_cb_client_theme(struct format_tree *ft)
 	return (NULL);
 }
 
+/* Callback for config_changed. */
+static void *
+format_cb_config_changed(__unused struct format_tree *ft)
+{
+	return (xstrdup(cfg_changed() ? "1" : "0"));
+}
+
 /* Callback for config_files. */
 static void *
 format_cb_config_files(__unused struct format_tree *ft)
@@ -3317,6 +3324,9 @@ static const struct format_table_entry format_table[] = {
 	},
 	{ "client_written", FORMAT_TABLE_STRING,
 	  format_cb_client_written
+	},
+	{ "config_changed", FORMAT_TABLE_STRING,
+	  format_cb_config_changed
 	},
 	{ "config_files", FORMAT_TABLE_STRING,
 	  format_cb_config_files

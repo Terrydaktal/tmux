@@ -2,6 +2,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,49 @@ CONFIG_REPO = CONFIG_ROOT.parent
 
 def user_config(backend):
     return Path(backend.env["HOME"]) / ".tmux.conf"
+
+
+def test_config_changed_tracks_loaded_contents_and_includes(backend, tmp_path):
+    config = user_config(backend)
+    config.unlink()
+    main = tmp_path / "main.conf"
+    include = tmp_path / "extra.conf"
+    include.write_text("set -g @included before\n")
+    main.write_text(f"source-file {include}\n")
+    config.symlink_to(main)
+    subprocess.run(
+        backend.cli("new-session", "-d", "-s", "test", "sleep 60"),
+        env=backend.env, timeout=5, check=True,
+    )
+
+    def expect(value):
+        deadline = time.monotonic() + 3
+        while backend.field("config_changed") != value:
+            assert time.monotonic() < deadline, backend.field("config_changed")
+            time.sleep(0.1)
+
+    expect(b"0")
+    include.write_text("set -g @included after!\n")
+    expect(b"1")
+    backend.run("source-file", "-n", str(include))
+    assert backend.field("config_changed") == b"1"
+    assert backend.run("show-options", "-gv", "@included").stdout == b"before\n"
+    backend.run("source-file", str(include))
+    expect(b"0")
+    include.write_text("not-a-tmux-command\n")
+    expect(b"1")
+    assert backend.run("source-file", str(include), check=False).returncode != 0
+    assert backend.field("config_changed") == b"1"
+    include.write_text("set -g @included after!\n")
+    expect(b"0")
+    main.write_text(f"source-file {include}\nset -g @extra 1\n")
+    expect(b"1")
+    backend.run("source-file", str(main))
+    expect(b"0")
+    include.write_text("")
+    expect(b"1")
+    backend.run("source-file", str(include))
+    expect(b"0")
 
 
 def test_native_tmux_loads_the_canonical_user_config(backend):
