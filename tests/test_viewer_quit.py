@@ -95,6 +95,16 @@ def test_codex_slash_exit_and_ctrl_c_over_two_viewers(backend, phone_uses_ctrl_c
     try:
         desktop.until(lambda state: b"Ask Codex" in state["screen"], timeout=20)
         pane_pid = backend.field("pane_pid")
+        assert backend.field("E:@agent-ctrl-ready") == b"1"
+        assert backend.field("E:@codex-desktop-copy") == b"1"
+        desktop.send(b"\x03")
+        desktop.send(b"draft to discard")
+        desktop.until(lambda state: b"draft to discard" in state["screen"])
+        desktop.send(b"\x03")
+        desktop.send(b"!")
+        desktop.until(lambda state: b"draft to discard!" in state["screen"])
+        desktop.send(b"\x1b[99;6u")
+        desktop.until(lambda state: b"Ask Codex" in state["screen"])
         phone = backend.attach(existing=True)
         try:
             phone.until(lambda state: b"Ask Codex" in state["screen"])
@@ -116,15 +126,29 @@ def test_codex_slash_exit_and_ctrl_c_over_two_viewers(backend, phone_uses_ctrl_c
             assert backend.field("pane_pid") == pane_pid
         finally:
             phone.close()
-        if phone_uses_ctrl_c:
-            desktop.send(b"/exit")
-            desktop.until(lambda state: b"/exit" in state["screen"])
-            desktop.send(b"\r")
-        else:
-            desktop.send(b"\x03")
-        desktop.until(
-            lambda _: backend.run("has-session", "-t", "=test", check=False).returncode != 0
-        )
+        # Repeated Copy at an empty prompt must not detach the last viewer.
+        desktop.send(b"\x03\x03")
+        desktop.pump(0.2)
+        assert backend.field("session_attached") == b"1"
+        desktop.send(b"\x1b[99;6u")
+        desktop.until(lambda _: desktop.exited)
+        assert backend.field("session_attached") == b"0"
+        resumed = backend.attach(kind="vte", existing=True)
+        try:
+            resumed.until(lambda state: b"Ask Codex" in state["screen"])
+            assert backend.field("pane_pid") == pane_pid
+            if phone_uses_ctrl_c:
+                resumed.send(b"/exit")
+                resumed.until(lambda state: b"/exit" in state["screen"])
+                resumed.send(b"\r")
+            else:
+                # Ctrl+Alt+C still hands Ctrl+C to Codex itself.
+                resumed.send(b"\x1b\x03")
+            resumed.until(
+                lambda _: backend.run("has-session", "-t", "=test", check=False).returncode != 0
+            )
+        finally:
+            resumed.close()
     finally:
         desktop.close()
 
@@ -141,20 +165,125 @@ def test_direct_codex_exit_still_exits(backend):
         desktop.close()
 
 
-def test_mosh_viewer_returns_to_its_shell_without_closing_codex(backend):
+@pytest.mark.parametrize("title", ["pi", "\u03c0", "\u03c0\u0332", "\u03c0\u0336"])
+def test_unregistered_pi_ignores_ctrl_c_and_gets_native_clear_on_shift(backend, title):
+    desktop = backend.attach(kind="vte")
+    try:
+        desktop.until(lambda state: b"READY" in state["screen"])
+        backend.run("select-pane", "-T", title + " - ~/project")
+        desktop.send(b"draft")
+        desktop.until(lambda _: backend.received() == b"draft")
+        if title == "pi":
+            backend.run("copy-mode")
+            assert backend.field("selection_present") == b"0"
+        desktop.send(b"\x03\x03!")
+        desktop.until(lambda _: backend.received() == b"draft!")
+        assert backend.field("session_attached") == b"1"
+        desktop.send(b"\x1b[99;6u")
+        desktop.until(lambda _: backend.received() == b"draft!\x03")
+        assert backend.field("session_attached") == b"1"
+    finally:
+        desktop.close()
+
+
+@pytest.mark.parametrize("title", ["agy", "a\u0336g\u0336y\u0336", "codex"])
+def test_unregistered_agent_ctrl_c_detaches_even_the_last_viewer(backend, title):
+    desktop = backend.attach(kind="vte")
+    try:
+        desktop.until(lambda state: b"READY" in state["screen"])
+        phone = backend.attach(existing=True)
+        try:
+            phone.until(lambda state: b"READY" in state["screen"])
+            backend.run("select-pane", "-T", title + " - ~/project")
+            pane = backend.field("pane_pid")
+            if title != "codex":
+                phone.send(b"\x1b[99;6u")
+            # Explicit interrupt without detaching; a regular Ctrl+C from
+            # the other viewer must not send another byte to the application.
+            phone.send(b"\x1b\x03")
+            desktop.until(lambda _: backend.received() == b"\x03")
+            desktop.send(b"\x1b[99;6u" if title == "codex" else b"\x03")
+            phone.until(lambda _: backend.field("session_attached") == b"1")
+            assert backend.run("list-clients", "-F", "#{client_pid}").stdout.split() == [
+                str(phone.pid).encode()
+            ]
+            assert backend.field("pane_pid") == pane
+            assert backend.received() == b"\x03"
+            phone.send(b"\x03")
+            phone.until(lambda _: phone.exited)
+            assert backend.field("session_attached") == b"0"
+            assert backend.received() == b"\x03"
+            resumed = backend.attach(existing=True)
+            try:
+                resumed.until(lambda state: b"READY" in state["screen"])
+                assert backend.field("pane_pid") == pane
+                resumed.send(b"\x1b\x03")
+                resumed.until(lambda _: backend.received() == b"\x03\x03")
+            finally:
+                resumed.close()
+        finally:
+            phone.close()
+    finally:
+        desktop.close()
+
+
+def test_pi_ignores_ctrl_c_and_gets_viewer_identity_on_shift(backend):
+    desktop = backend.attach(kind="vte")
+    try:
+        desktop.until(lambda state: b"READY" in state["screen"])
+        backend.run("select-pane", "-T", "\u03c0 - ~/project")
+        token = "pi-" + COOKIE
+        backend.run("set-option", "-p", "@agent-control", token)
+        phone = backend.attach(existing=True)
+        try:
+            phone.until(lambda state: b"READY" in state["screen"])
+            assert backend.field("E:@agent-ctrl-ready") == b"1"
+            pane = backend.field("pane_pid")
+            desktop.send(b"draft\x03\x03!")
+            desktop.until(lambda _: backend.received() == b"draft!")
+            assert backend.field("session_attached") == b"2"
+            clients = backend.run("list-clients", "-F", "#{client_pid}:#{client_created}").stdout.split()
+            expected = b"draft!"
+            for viewer in (desktop, phone):
+                identity = next(row for row in clients if row.startswith(f"{viewer.pid}:".encode()))
+                expected += b"\x1b[200~agent-ctrl:" + token.encode() + b":" + identity + b"\x1b[201~"
+                viewer.send(b"\x1b[99;6u")
+                desktop.until(lambda _: backend.received() == expected)
+            assert backend.field("pane_pid") == pane
+            assert backend.field("session_attached") == b"2"
+        finally:
+            phone.close()
+    finally:
+        desktop.close()
+
+
+@pytest.mark.parametrize("app", ["codex", "agy", "pi"])
+def test_mosh_viewer_interrupt_keeps_agent_alive(backend, app):
     mosh_client = os.environ.get("TEST_MOSH_CLIENT")
     mosh_server = os.environ.get("TEST_MOSH_SERVER")
     if not mosh_client or not mosh_server:
         pytest.skip("set TEST_MOSH_CLIENT and TEST_MOSH_SERVER for the UDP loopback check")
-    argv = offline_codex(backend)
-    backend.env["CODEX_TMUX_VIEWER_QUIT"] = "1"
+    if app == "codex":
+        argv = offline_codex(backend)
+        backend.env["CODEX_TMUX_VIEWER_QUIT"] = "1"
+        ready = b"Ask Codex"
+    else:
+        # Use the raw-input recorder with an agent argv[0] and no title
+        # marker. Direct launches must work without an agent-specific shell.
+        argv = backend.program()
+        executable = backend.socket.parent / app
+        executable.symlink_to(argv[0])
+        argv[0] = str(executable)
+        ready = b"READY"
     desktop = Attachment(
         backend,
         kind="vte",
         argv=backend.cli("new-session", "-s", "test", "--", *argv),
     )
     try:
-        desktop.until(lambda state: b"Ask Codex" in state["screen"], timeout=20)
+        desktop.until(lambda state: ready in state["screen"], timeout=20)
+        if app != "codex":
+            assert backend.field("pane_current_command") == app.encode()
         pane = backend.field("pane_pid")
         remote = Session(
             backend.socket.parent,
@@ -167,11 +296,18 @@ def test_mosh_viewer_returns_to_its_shell_without_closing_codex(backend):
         )
         try:
             phone = remote.attachment
-            phone.until(lambda state: b"Ask Codex" in state["screen"], timeout=15)
-            phone.send(b"\x03")
+            phone.until(lambda state: ready in state["screen"], timeout=15)
+            phone.send(b"\x1b[99;6u" if app == "pi" else b"\x03")
+            if app == "pi":
+                phone.until(lambda _: backend.received() == b"\x03")
+                assert backend.field("session_attached") == b"2"
+                assert backend.field("pane_pid") == pane
+                return
             phone.until(lambda state: b"MOSH-SHELL-READY" in state["screen"])
             assert not phone.exited
             assert backend.field("pane_pid") == pane
+            if app != "codex":
+                assert backend.received() == b""
             assert backend.run("list-clients", "-F", "#{client_pid}").stdout.split() == [
                 str(desktop.pid).encode()
             ]
