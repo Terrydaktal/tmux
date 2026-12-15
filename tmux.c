@@ -397,6 +397,19 @@ main(int argc, char **argv)
 	if (**argv == '-')
 		flags = CLIENT_LOGIN;
 
+	/*
+	 * SilkVTE shares TERM with terminals that do not implement DEC 2026.
+	 * Advertise sync like -T sync on this client only. Never pass the
+	 * outer terminal's capability into the server or its panes.
+	 */
+	if ((s = getenv("SILKVTE_SYNC")) != NULL) {
+		if (strcmp(s, "1") == 0 && getenv("VTE_VERSION") != NULL &&
+		    getenv("TMUX") == NULL && getenv("STY") == NULL &&
+		    (s = getenv("TERM")) != NULL && strncmp(s, "xterm", 5) == 0)
+			tty_add_features(&feat, "sync", ",");
+		unsetenv("SILKVTE_SYNC");
+	}
+
 	global_environ = environ_create();
 	for (var = environ; *var != NULL; var++)
 		environ_put(global_environ, *var, 0);
