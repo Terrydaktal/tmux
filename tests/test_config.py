@@ -202,7 +202,8 @@ def test_directory_named_chat_titles_use_app_and_real_directory(backend, kind):
                 pane_title = f"[ ! ] Action Required - ⠋ {pane_title}"
             start = len(app.wire)
             backend.run("select-pane", "-t", f"={session}:.", "-T", pane_title)
-            marked_title = f"tmux - {marked_app} - ~/tasks/phone.management".encode()
+            spinner = " ⠋" if title_app == "codex" else ""
+            marked_title = f"tmux - {marked_app}{spinner} - ~/tasks/phone.management".encode()
             app.until(lambda state: marked_title in app.wire[start:])
             start = len(app.wire)
             backend.run("select-pane", "-t", f"={session}:.", "-T", "u̶nknown - Ready")
