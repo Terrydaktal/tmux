@@ -512,6 +512,9 @@ window_copy_init(struct window_mode_entry *wme,
 
 	data->scroll_exit = args_has(args, 'e');
 	data->live_rows = data->scroll_exit && wme->wp == wp;
+	/* Passive browsing needs the copy coordinates, not a visible caret. */
+	if (data->live_rows)
+		data->screen.mode &= ~MODE_CURSOR;
 	data->live_rows_aligned = !SCREEN_IS_ALTERNATE(base);
 	data->live_history_epoch = base->grid->history_epoch;
 	data->hide_position = args_has(args, 'H');
@@ -3703,6 +3706,7 @@ window_copy_command(struct window_mode_entry *wme, struct client *c,
 	enum window_copy_cmd_clear	 clear = WINDOW_COPY_CMD_CLEAR_NEVER;
 	const char			*command;
 	u_int				 i, count = args_count(args), old_oy = data->oy;
+	u_int				 old_cx = data->cx, old_cy = data->cy;
 	int				 keys, flags;
 	char				*error = NULL;
 
@@ -3746,6 +3750,22 @@ window_copy_command(struct window_mode_entry *wme, struct client *c,
 
 			clear = window_copy_cmd_table[i].clear;
 			action = window_copy_cmd_table[i].f(&cs);
+			/*
+			 * Mouse selection and paging need no cursor. Show it again
+			 * for keyboard navigation, but not for a history refresh.
+			 * Never change the underlying application's cursor mode.
+			 */
+			if ((data->live_rows || data->native_selection) &&
+			    (m != NULL || strcmp(command, "select-range") == 0 ||
+			    strncmp(command, "page-", 5) == 0 ||
+			    strncmp(command, "halfpage-", 9) == 0 ||
+			    strncmp(command, "scroll-", 7) == 0))
+				data->screen.mode &= ~MODE_CURSOR;
+			else if (strcmp(command, "refresh-from-pane") != 0 &&
+			    (data->cx != old_cx || data->cy != old_cy ||
+			    data->oy != old_oy || strncmp(command, "cursor-", 7) == 0 ||
+			    strcmp(command, "begin-selection") == 0))
+				data->screen.mode |= MODE_CURSOR;
 			if (data->oy != old_oy ||
 			    strcmp(command, "history-bottom") == 0)
 				data->resize_anchor_valid = 0;

@@ -91,6 +91,7 @@ def test_selection_only_copies_on_ctrl_c_and_keeps_position(backend, kind, copy_
         )
         app.pump(0.2)
         assert_not_copied(backend, app, copied, kind)
+        assert not cursor_visible(app)
         before = backend.received()
         app.send(copy_key)
         app.until(lambda s: copied.exists() and b"history-" in copied.read_bytes())
@@ -205,6 +206,60 @@ def test_plain_application_header_click_and_wheel_pass_through(backend, kind):
         app.send(payload)
         app.until(lambda s: backend.received() == before + payload)
         assert backend.field("pane_in_mode") == b"0"
+    finally:
+        app.close()
+
+
+def cursor_visible(app):
+    # cursor_flag reports the underlying application, not the copy screen.
+    changes = re.findall(rb"\x1b\[\?25([hl])", app.wire)
+    return not changes or changes[-1] == b"h"
+
+
+@pytest.mark.parametrize("kind", ["termux", "vte"])
+@pytest.mark.parametrize("browse", [b"\x1b[<64;2;8M", b"\x1b[5;2~"])
+def test_browsing_hides_only_the_copy_cursor(backend, kind, browse):
+    app = backend.attach(kind)
+    try:
+        history(backend, app)
+        assert cursor_visible(app)
+        app.send(browse)
+        app.until(lambda _: int(backend.field("scroll_position") or b"0") > 0)
+        assert not cursor_visible(app)
+        backend.run("send-keys", "-X", "refresh-from-pane")
+        backend.run("refresh-client")
+        app.pump(0.2)
+        assert not cursor_visible(app)
+
+        backend.run("send-keys", "-X", "cursor-up")
+        app.until(lambda _: cursor_visible(app))
+        app.send(browse)
+        app.until(lambda _: not cursor_visible(app))
+        app.send(b"\x1b[<65;2;8M" * 14)
+        app.until(lambda _: backend.field("pane_in_mode") == b"0" and cursor_visible(app))
+
+        backend.run("copy-mode")
+        app.pump(0.2)
+        assert cursor_visible(app)
+    finally:
+        app.close()
+
+
+def test_return_to_live_output_respects_hidden_application_cursor(backend):
+    app = backend.attach("vte")
+    try:
+        history(backend, app)
+        with Path(backend.field("pane_tty").decode()).open("wb", buffering=0) as tty:
+            tty.write(b"\x1b[?25l")
+        app.until(lambda _: not cursor_visible(app))
+        scroll(backend, app)
+        assert not cursor_visible(app)
+        backend.run("send-keys", "-X", "cursor-up")
+        app.until(lambda _: cursor_visible(app))
+        app.send(b"\x1b[B")
+        app.until(lambda _: backend.received().endswith(b"\x1b[B"))
+        assert backend.field("pane_in_mode") == b"0"
+        assert not cursor_visible(app)
     finally:
         app.close()
 

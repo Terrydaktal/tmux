@@ -2597,6 +2597,9 @@ specifies that scrolling to the bottom of the history (to the visible screen)
 should exit copy mode.
 While browsing the same pane with this flag, visible rows that overlap the
 live screen can update in place without changing the scroll position.
+The copy cursor is hidden while browsing with the mouse or paging through
+this pane's history. Moving the cursor with the keyboard shows it again.
+Leaving copy mode restores the application's own cursor visibility.
 Selections and search results retain their snapshot.
 While in copy mode, pressing a key other than those used for scrolling will
 disable this behaviour.
