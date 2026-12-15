@@ -1,12 +1,30 @@
 # tmux
 
-This fork of [upstream tmux 3.7c](https://github.com/tmux/tmux/tree/e476c1230b958df0cb12977517d24b3dc931375b)
-makes scrollback behave more like a terminal's own history and lets a desktop
-and a phone share a running application without treating their input, clipboard
-or display capabilities as interchangeable.
+One of this fork's main goals is to **make tmux behave identically to
+[Xfce Terminal](https://github.com/Terrydaktal/xfce4-terminal) running
+without tmux**. You should be able to scroll, select text and copy it the
+same way whether you started a program directly or inside a tmux session.
 
-The comparison is with the exact revision in [FORK-BASE](FORK-BASE), not with
-a moving upstream branch. The changes are in the native tmux source. The
+The two forks share the work. **Xfce Terminal handles the gesture; tmux
+keeps track of the text in history.** For example, double-click a link in
+a text pane and Xfce Terminal immediately selects the whole link using its
+own word and link rules. When you scroll, it passes the exact highlighted
+cells to tmux with `select-range`. Scroll the link out of view and back,
+and the same text is still highlighted. If you're still holding the mouse
+button, tmux extends the selection through history instead.
+
+The [companion configuration](#configuration-and-installation) connects the
+shortcuts to that behaviour. tmux uses the terminal's wheel distance, hides
+the copy cursor while you browse and lets Ctrl+C copy without losing your
+place. When you resize the window, it tracks the passage you're reading
+even as lines wrap differently.
+
+The other main goal is to let a desktop and a phone share a running
+application while each keeps its own input, clipboard and display settings.
+
+The comparison is with [upstream tmux 3.7c](https://github.com/tmux/tmux/tree/e476c1230b958df0cb12977517d24b3dc931375b)
+at the revision in [FORK-BASE](FORK-BASE), not with a moving upstream branch.
+The changes are in the native tmux source. The
 executable still takes ordinary tmux commands; there is no launcher in front
 of it. A **viewer** below means one attached tmux client, not a pane or a session.
 
@@ -363,8 +381,9 @@ last-viewer shortcut policy and the native command's `last` reply are distinct.
 
 ## Configuration and installation
 
-The repository keeps upstream's [README](README), [Japanese README](README.ja),
-[manual](tmux.1) and source layout. The following is the fork's build path.
+For upstream instructions, see the [original GitHub guide](.github/UPSTREAM.md),
+[plain-text README](README), [Japanese README](README.ja) and [manual](tmux.1).
+The following is the fork's build path.
 
 ```text
 tmux/
